@@ -1,0 +1,343 @@
+{
+  "roles": [
+    {
+      "id_rol": 1,
+      "nombre_rol": "Administrador",
+      "descripcion": "Gestiona solicitudes, agenda, vehiculos, usuarios, combustible y reportes."
+    },
+    {
+      "id_rol": 2,
+      "nombre_rol": "Chofer",
+      "descripcion": "Consulta salidas asignadas, registra bitacoras, reporta fallas y solicita combustible."
+    },
+    {
+      "id_rol": 3,
+      "nombre_rol": "Solicitante",
+      "descripcion": "Consulta disponibilidad y crea solicitudes de vehiculo."
+    }
+  ],
+  "usuarios": [
+    {
+      "id_usuario": 1,
+      "id_rol": 1,
+      "nombre": "Alejandro",
+      "apellido": "Vega",
+      "correo": "admin@123",
+      "telefono": "341-123-4567",
+      "departamento": "Direccion General",
+      "estado": "activo"
+    },
+    {
+      "id_usuario": 2,
+      "id_rol": 2,
+      "nombre": "Luis",
+      "apellido": "Torres",
+      "correo": "chofer@123",
+      "telefono": "341-345-6789",
+      "departamento": "Transporte",
+      "estado": "activo"
+    },
+    {
+      "id_usuario": 3,
+      "id_rol": 3,
+      "nombre": "Maria",
+      "apellido": "Gonzalez",
+      "correo": "solicitante@123",
+      "telefono": "341-234-5678",
+      "departamento": "Vinculacion",
+      "estado": "activo"
+    },
+    {
+      "id_usuario": 4,
+      "id_rol": 3,
+      "nombre": "Ana",
+      "apellido": "Perez",
+      "correo": "ana.perez@tsjalisco.edu.mx",
+      "telefono": "341-456-7890",
+      "departamento": "Docencia",
+      "estado": "activo"
+    }
+  ],
+  "vehiculos": [
+    {
+      "id_vehiculo": 1,
+      "placas": "JAL-123-A",
+      "marca": "Toyota",
+      "modelo": "Hilux",
+      "anio": 2022,
+      "tipo": "Camioneta",
+      "capacidad_pasajeros": 5,
+      "estado_actual": "disponible",
+      "kilometraje_actual": 48200,
+      "nivel_combustible_actual": 75,
+      "observaciones": "Unidad operativa para comisiones cortas."
+    },
+    {
+      "id_vehiculo": 2,
+      "placas": "JAL-456-B",
+      "marca": "Nissan",
+      "modelo": "Urvan",
+      "anio": 2021,
+      "tipo": "Van",
+      "capacidad_pasajeros": 12,
+      "estado_actual": "en_uso",
+      "kilometraje_actual": 92450,
+      "nivel_combustible_actual": 40,
+      "observaciones": "Asignada a salidas academicas."
+    },
+    {
+      "id_vehiculo": 3,
+      "placas": "JAL-789-C",
+      "marca": "Ford",
+      "modelo": "Transit",
+      "anio": 2023,
+      "tipo": "Van",
+      "capacidad_pasajeros": 15,
+      "estado_actual": "apartado",
+      "kilometraje_actual": 21300,
+      "nivel_combustible_actual": 90,
+      "observaciones": "Reservada para visitas institucionales."
+    },
+    {
+      "id_vehiculo": 4,
+      "placas": "JAL-012-D",
+      "marca": "Chevrolet",
+      "modelo": "Suburban",
+      "anio": 2020,
+      "tipo": "SUV",
+      "capacidad_pasajeros": 8,
+      "estado_actual": "mantenimiento",
+      "kilometraje_actual": 134700,
+      "nivel_combustible_actual": 20,
+      "observaciones": "Revision correctiva en taller."
+    }
+  ],
+  "solicitudes_vehiculo": [
+    {
+      "id_solicitud": 1,
+      "id_solicitante": 3,
+      "id_vehiculo": 1,
+      "destino": "Guadalajara, Jalisco",
+      "ubicacion_destino": "Guadalajara, Jalisco, Mexico",
+      "motivo_salida": "Reunion de trabajo",
+      "tipo_salida": "administrativa",
+      "fecha_hora_salida": "2026-05-22T08:00",
+      "fecha_hora_regreso_estimada": "2026-05-22T18:00",
+      "prioridad": "normal",
+      "estado_solicitud": "pendiente",
+      "fecha_solicitud": "2026-05-21T10:00",
+      "observaciones": "Solicitud creada como ejemplo inicial."
+    },
+    {
+      "id_solicitud": 2,
+      "id_solicitante": 4,
+      "id_vehiculo": 3,
+      "destino": "Autlan de Navarro",
+      "ubicacion_destino": "Autlan de Navarro, Jalisco, Mexico",
+      "motivo_salida": "Visita academica",
+      "tipo_salida": "academica",
+      "fecha_hora_salida": "2026-05-23T07:00",
+      "fecha_hora_regreso_estimada": "2026-05-23T19:00",
+      "prioridad": "urgente",
+      "estado_solicitud": "aprobada",
+      "fecha_solicitud": "2026-05-20T12:30",
+      "observaciones": "Salida aprobada por administracion."
+    },
+    {
+      "id_solicitud": 3,
+      "id_solicitante": 3,
+      "id_vehiculo": 2,
+      "destino": "Ciudad Guzman",
+      "ubicacion_destino": "Ciudad Guzman, Jalisco, Mexico",
+      "motivo_salida": "Comision urgente de vinculacion",
+      "tipo_salida": "comision",
+      "fecha_hora_salida": "2026-05-27T09:00",
+      "fecha_hora_regreso_estimada": "2026-05-27T16:30",
+      "prioridad": "urgente",
+      "estado_solicitud": "aprobada",
+      "fecha_solicitud": "2026-05-21T11:30",
+      "observaciones": "Dato ficticio vinculado al solicitante demo."
+    }
+  ],
+  "aprobaciones": [
+    {
+      "id_aprobacion": 1,
+      "id_solicitud": 2,
+      "id_administrador": 1,
+      "decision": "aprobada",
+      "fecha_decision": "2026-05-20T13:10",
+      "comentario": "Vehiculo y chofer disponibles."
+    },
+    {
+      "id_aprobacion": 2,
+      "id_solicitud": 3,
+      "id_administrador": 1,
+      "decision": "aprobada",
+      "fecha_decision": "2026-05-21T12:00",
+      "comentario": "Aprobada como ejemplo para chofer y solicitante demo."
+    }
+  ],
+  "salidas": [
+    {
+      "id_salida": 1,
+      "id_solicitud": 2,
+      "id_chofer": 2,
+      "fecha_hora_salida_real": "",
+      "fecha_hora_regreso_real": "",
+      "kilometraje_inicial": 21300,
+      "kilometraje_final": 0,
+      "combustible_inicial": 90,
+      "combustible_final": 0,
+      "estado_salida": "programada",
+      "observaciones": "Salida programada desde solicitud aprobada."
+    },
+    {
+      "id_salida": 2,
+      "id_solicitud": 3,
+      "id_chofer": 2,
+      "fecha_hora_salida_real": "",
+      "fecha_hora_regreso_real": "",
+      "kilometraje_inicial": 92450,
+      "kilometraje_final": 0,
+      "combustible_inicial": 40,
+      "combustible_final": 0,
+      "estado_salida": "programada",
+      "observaciones": "Dato ficticio asignado al chofer demo."
+    }
+  ],
+  "solicitudes_combustible": [],
+  "presupuesto_combustible": [
+    {
+      "id_presupuesto": 1,
+      "anio": 2026,
+      "mes": 5,
+      "monto_asignado": 60000,
+      "monto_usado": 11760,
+      "monto_disponible": 48240,
+      "estado": "activo"
+    }
+  ],
+  "cargas_combustible": [
+    {
+      "id_carga": 1,
+      "id_solicitud_combustible": 0,
+      "id_vehiculo": 1,
+      "id_presupuesto": 1,
+      "litros_cargados": 60,
+      "costo_total": 1260,
+      "kilometraje_al_cargar": 48100,
+      "fecha_carga": "2026-05-20T09:15",
+      "observaciones": "Carga de ejemplo para tablero."
+    }
+  ],
+  "bitacora_vehiculo": [],
+  "reportes_fallas": [
+    {
+      "id_reporte_falla": 1,
+      "id_vehiculo": 1,
+      "id_usuario_reporta": 2,
+      "id_salida": 0,
+      "titulo": "Vibracion al frenar",
+      "descripcion": "Se detecta vibracion en frenos traseros.",
+      "nivel_urgencia": "alto",
+      "estado_reporte": "pendiente",
+      "fecha_reporte": "2026-05-20T16:20"
+    }
+  ],
+  "evidencias": [],
+  "mantenimientos": [
+    {
+      "id_mantenimiento": 1,
+      "id_vehiculo": 4,
+      "id_usuario_registra": 1,
+      "tipo_mantenimiento": "correctivo",
+      "descripcion": "Revision de transmision y niveles.",
+      "kilometraje_servicio": 134700,
+      "fecha_servicio": "2026-05-21",
+      "proxima_fecha_servicio": "2026-11-21",
+      "proximo_kilometraje_servicio": 144700,
+      "costo": 4200,
+      "estado": "programado"
+    }
+  ],
+  "calendario_agenda": [
+    {
+      "id_evento_calendario": 1,
+      "id_solicitud": 1,
+      "id_vehiculo": 1,
+      "id_usuario_creador": 3,
+      "titulo": "Solicitud a Guadalajara",
+      "descripcion": "Pendiente de aprobacion",
+      "fecha_inicio": "2026-05-22T08:00",
+      "fecha_fin": "2026-05-22T18:00",
+      "tipo_evento": "apartado",
+      "estado_evento": "activo",
+      "color_evento": "#2563eb",
+      "visible_para_solicitante": true,
+      "visible_para_chofer": true,
+      "visible_para_administrador": true
+    },
+    {
+      "id_evento_calendario": 2,
+      "id_solicitud": 2,
+      "id_vehiculo": 3,
+      "id_usuario_creador": 1,
+      "titulo": "Visita academica Autlan",
+      "descripcion": "Salida aprobada",
+      "fecha_inicio": "2026-05-23T07:00",
+      "fecha_fin": "2026-05-23T19:00",
+      "tipo_evento": "salida",
+      "estado_evento": "activo",
+      "color_evento": "#16a34a",
+      "visible_para_solicitante": true,
+      "visible_para_chofer": true,
+      "visible_para_administrador": true
+    },
+    {
+      "id_evento_calendario": 3,
+      "id_solicitud": null,
+      "id_vehiculo": 4,
+      "id_usuario_creador": 1,
+      "titulo": "Mantenimiento Suburban",
+      "descripcion": "Revision correctiva",
+      "fecha_inicio": "2026-05-24T09:00",
+      "fecha_fin": "2026-05-24T14:00",
+      "tipo_evento": "mantenimiento",
+      "estado_evento": "activo",
+      "color_evento": "#ea580c",
+      "visible_para_solicitante": true,
+      "visible_para_chofer": true,
+      "visible_para_administrador": true
+    },
+    {
+      "id_evento_calendario": 4,
+      "id_solicitud": 3,
+      "id_vehiculo": 2,
+      "id_usuario_creador": 1,
+      "titulo": "SOL-003 · Ciudad Guzman",
+      "descripcion": "Maria Gonzalez · Comision urgente de vinculacion",
+      "fecha_inicio": "2026-05-27T09:00",
+      "fecha_fin": "2026-05-27T16:30",
+      "tipo_evento": "salida",
+      "estado_evento": "activo",
+      "color_evento": "#16a34a",
+      "visible_para_solicitante": true,
+      "visible_para_chofer": true,
+      "visible_para_administrador": true
+    }
+  ],
+  "bloqueos_calendario": [],
+  "notificaciones": [
+    {
+      "id_notificacion": 1,
+      "id_usuario": 1,
+      "id_solicitud": 1,
+      "titulo": "Solicitud pendiente",
+      "mensaje": "Hay una solicitud de vehiculo esperando aprobacion.",
+      "tipo_notificacion": "recordatorio",
+      "estado_lectura": "no_leida",
+      "fecha_envio": "2026-05-21T10:05"
+    }
+  ],
+  "reportes_administrativos": []
+}

@@ -1,1445 +1,2216 @@
-import { useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
-  LayoutDashboard, CalendarDays, Truck, ClipboardList, Navigation,
-  Fuel, BookOpen, AlertTriangle, Wrench, DollarSign, BarChart2,
-  Users, Settings, Bell, Search, ChevronLeft, ChevronRight,
-  Menu, X, LogOut, CheckCircle, XCircle, Clock, Zap,
-  Eye, ThumbsUp, ThumbsDown, Edit2, Plus, Filter, Download,
-  ChevronDown, ChevronUp, Car, MapPin, User, Phone, Mail,
-  Calendar, TrendingUp, Activity, Package, Shield, AlertCircle,
-  FileText, Camera, Upload, MoreVertical, ArrowUpRight, Gauge,
-  RefreshCw
+  AlertTriangle,
+  BarChart2,
+  Bell,
+  BookOpen,
+  CalendarDays,
+  Car,
+  CheckCircle,
+  ClipboardList,
+  Download,
+  Fuel,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  RefreshCw,
+  Search,
+  Settings,
+  ShieldCheck,
+  Truck,
+  User,
+  Users,
+  Wrench,
+  XCircle,
 } from "lucide-react";
-import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
-  ResponsiveContainer, LineChart, Line, PieChart, Pie, Cell, Legend
-} from "recharts";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { downloadDB, getInitialDB, nextId, persistDB, resetDB } from "../lib/storage";
+import type {
+  BitacoraVehiculo,
+  EstadoVehiculo,
+  EventoCalendario,
+  ReporteFalla,
+  RolNombre,
+  Salida,
+  SistemaVehicularDB,
+  SolicitudCombustible,
+  SolicitudVehiculo,
+  Usuario,
+  Vehiculo,
+  VistaApp,
+} from "../types/sistema";
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+type Pantalla = "public-calendar" | "login" | "app";
 
-type Rol = "Administrador" | "Chofer" | "Solicitante";
-type EstadoVehiculo = "Disponible" | "Apartado" | "En uso" | "En mantenimiento" | "Fuera de servicio";
-type EstadoSolicitud = "Pendiente" | "Aprobado" | "Rechazado" | "Cancelado" | "En curso" | "Finalizado" | "Urgente";
-type Modulo =
-  | "dashboard" | "agenda" | "vehiculos" | "solicitudes" | "viajes"
-  | "combustible" | "bitacora" | "fallas" | "mantenimiento"
-  | "presupuesto" | "reportes" | "usuarios" | "configuracion";
+const PASSWORD = "contra123";
 
-// ─── Mock Data ────────────────────────────────────────────────────────────────
-
-const vehiculos = [
-  { id: 1, placas: "JAL-123-A", marca: "Toyota", modelo: "Hilux", año: 2022, tipo: "Camioneta", capacidad: "5 pasajeros", estado: "Disponible" as EstadoVehiculo, km: 48200, combustible: 75, ultimoMant: "2025-11-10", proximoMant: "2026-05-10", depto: "Logística" },
-  { id: 2, placas: "JAL-456-B", marca: "Nissan", modelo: "Urvan", año: 2021, tipo: "Van", capacidad: "12 pasajeros", estado: "En uso" as EstadoVehiculo, km: 92450, combustible: 40, ultimoMant: "2025-09-18", proximoMant: "2026-03-18", depto: "Docencia" },
-  { id: 3, placas: "JAL-789-C", marca: "Ford", modelo: "Transit", año: 2023, tipo: "Van", capacidad: "15 pasajeros", estado: "Apartado" as EstadoVehiculo, km: 21300, combustible: 90, ultimoMant: "2025-12-01", proximoMant: "2026-06-01", depto: "Directivo" },
-  { id: 4, placas: "JAL-012-D", marca: "Chevrolet", modelo: "Suburban", año: 2020, tipo: "SUV", capacidad: "8 pasajeros", estado: "En mantenimiento" as EstadoVehiculo, km: 134700, combustible: 20, ultimoMant: "2026-01-05", proximoMant: "2026-07-05", depto: "Rectoría" },
-  { id: 5, placas: "JAL-345-E", marca: "Volkswagen", modelo: "Crafter", año: 2019, tipo: "Autobús", capacidad: "20 pasajeros", estado: "Fuera de servicio" as EstadoVehiculo, km: 210000, combustible: 10, ultimoMant: "2025-07-22", proximoMant: "2026-01-22", depto: "Logística" },
-  { id: 6, placas: "JAL-678-F", marca: "Toyota", modelo: "Prius", año: 2023, tipo: "Sedán", capacidad: "4 pasajeros", estado: "Disponible" as EstadoVehiculo, km: 15800, combustible: 85, ultimoMant: "2026-02-14", proximoMant: "2026-08-14", depto: "Administrativo" },
-];
-
-const solicitudes = [
-  { id: "SOL-001", folio: "SOL-001", solicitante: "Lic. María González", vehiculo: "Toyota Hilux", placas: "JAL-123-A", destino: "Guadalajara, Jal.", motivo: "Reunión de trabajo", fecha: "2026-05-22", hora: "08:00", regreso: "2026-05-22 18:00", prioridad: "Normal" as EstadoSolicitud, estado: "Pendiente" as EstadoSolicitud },
-  { id: "SOL-002", folio: "SOL-002", solicitante: "Ing. Carlos Mendoza", vehiculo: "Ford Transit", placas: "JAL-789-C", destino: "Autlán de Navarro", motivo: "Visita académica", fecha: "2026-05-23", hora: "07:00", regreso: "2026-05-23 19:00", prioridad: "Urgente" as EstadoSolicitud, estado: "Aprobado" as EstadoSolicitud },
-  { id: "SOL-003", folio: "SOL-003", solicitante: "Mtra. Ana Pérez", vehiculo: "Nissan Urvan", placas: "JAL-456-B", destino: "Puerto Vallarta", motivo: "Congreso educativo", fecha: "2026-05-24", hora: "06:30", regreso: "2026-05-25 20:00", prioridad: "Normal" as EstadoSolicitud, estado: "En curso" as EstadoSolicitud },
-  { id: "SOL-004", folio: "SOL-004", solicitante: "Dr. Roberto Silva", vehiculo: "Toyota Prius", placas: "JAL-678-F", destino: "Sayula, Jal.", motivo: "Supervisión de proyecto", fecha: "2026-05-25", hora: "09:00", regreso: "2026-05-25 15:00", prioridad: "Normal" as EstadoSolicitud, estado: "Rechazado" as EstadoSolicitud },
-  { id: "SOL-005", folio: "SOL-005", solicitante: "Lic. Jorge Ramírez", vehiculo: "Chevrolet Suburban", placas: "JAL-012-D", destino: "Colima, Col.", motivo: "Gestión institucional", fecha: "2026-05-26", hora: "08:00", regreso: "2026-05-26 17:00", prioridad: "Urgente" as EstadoSolicitud, estado: "Pendiente" as EstadoSolicitud },
-];
-
-const usuarios = [
-  { id: 1, nombre: "Mtro. Alejandro Vega", correo: "a.vega@tsjalisco.edu.mx", telefono: "341-123-4567", departamento: "Dirección General", rol: "Administrador" as Rol, estado: "Activo" },
-  { id: 2, nombre: "Lic. María González", correo: "m.gonzalez@tsjalisco.edu.mx", telefono: "341-234-5678", departamento: "Vinculación", rol: "Solicitante" as Rol, estado: "Activo" },
-  { id: 3, nombre: "Ing. Luis Torres", correo: "l.torres@tsjalisco.edu.mx", telefono: "341-345-6789", departamento: "Transporte", rol: "Chofer" as Rol, estado: "Activo" },
-  { id: 4, nombre: "Mtra. Ana Pérez", correo: "a.perez@tsjalisco.edu.mx", telefono: "341-456-7890", departamento: "Docencia", rol: "Solicitante" as Rol, estado: "Activo" },
-  { id: 5, nombre: "Sr. Miguel Ramos", correo: "m.ramos@tsjalisco.edu.mx", telefono: "341-567-8901", departamento: "Transporte", rol: "Chofer" as Rol, estado: "Inactivo" },
-];
-
-const fallas = [
-  { id: 1, vehiculo: "Toyota Hilux (JAL-123-A)", titulo: "Falla en frenos traseros", descripcion: "Se detecta vibración al frenar a alta velocidad.", urgencia: "Alta", estado: "Pendiente", fecha: "2026-05-20", reporter: "Ing. Luis Torres" },
-  { id: 2, vehiculo: "Nissan Urvan (JAL-456-B)", titulo: "Luz de motor encendida", descripcion: "Sensor O2 posiblemente dañado. Requiere diagnóstico.", urgencia: "Media", estado: "En proceso", fecha: "2026-05-18", reporter: "Sr. Miguel Ramos" },
-  { id: 3, vehiculo: "VW Crafter (JAL-345-E)", titulo: "Pérdida de potencia", descripcion: "Motor no alcanza RPM máximas esperadas.", urgencia: "Alta", estado: "Atendido", fecha: "2026-05-12", reporter: "Ing. Luis Torres" },
-  { id: 4, vehiculo: "Chevrolet Suburban (JAL-012-D)", titulo: "Aceite de transmisión bajo", descripcion: "Nivel bajo detectado en inspección rutinaria.", urgencia: "Baja", estado: "Cerrado", fecha: "2026-05-08", reporter: "Sr. Miguel Ramos" },
-];
-
-const mantenimientos = [
-  { id: 1, vehiculo: "Toyota Hilux (JAL-123-A)", tipo: "Preventivo", descripcion: "Cambio de aceite y filtros", kmServicio: 50000, fecha: "2026-06-10", proximaFecha: "2026-12-10", proximoKm: 60000, costo: 1850, estado: "Programado" },
-  { id: 2, vehiculo: "Nissan Urvan (JAL-456-B)", tipo: "Correctivo", descripcion: "Reparación de suspensión delantera", kmServicio: 92450, fecha: "2026-05-28", proximaFecha: "2026-11-28", proximoKm: 102450, costo: 4200, estado: "En proceso" },
-  { id: 3, vehiculo: "VW Crafter (JAL-345-E)", tipo: "Preventivo", descripcion: "Afinación mayor completa", kmServicio: 210000, fecha: "2026-05-15", proximaFecha: "2027-05-15", proximoKm: 230000, costo: 7500, estado: "Completado" },
-  { id: 4, vehiculo: "Ford Transit (JAL-789-C)", tipo: "Preventivo", descripcion: "Revisión de frenos y balatas", kmServicio: 30000, fecha: "2026-07-01", proximaFecha: "2027-01-01", proximoKm: 40000, costo: 2100, estado: "Programado" },
-];
-
-const cargas = [
-  { id: 1, vehiculo: "Toyota Hilux", placas: "JAL-123-A", litros: 60, costo: 1260, fecha: "2026-05-20", km: 48100, chofer: "Ing. Luis Torres", observaciones: "Carga completa en viaje a GDL" },
-  { id: 2, vehiculo: "Nissan Urvan", placas: "JAL-456-B", litros: 80, costo: 1680, fecha: "2026-05-19", km: 92300, chofer: "Sr. Miguel Ramos", observaciones: "Viaje Puerto Vallarta" },
-  { id: 3, vehiculo: "Ford Transit", placas: "JAL-789-C", litros: 70, costo: 1470, fecha: "2026-05-17", km: 21200, chofer: "Ing. Luis Torres", observaciones: "Viaje Autlán" },
-];
-
-const dataConsumo = [
-  { mes: "Ene", litros: 340, costo: 7140 },
-  { mes: "Feb", litros: 280, costo: 5880 },
-  { mes: "Mar", litros: 420, costo: 8820 },
-  { mes: "Abr", litros: 390, costo: 8190 },
-  { mes: "May", litros: 210, costo: 4410 },
-];
-
-const dataUsoVehiculos = [
-  { vehiculo: "Hilux", salidas: 12 },
-  { vehiculo: "Urvan", salidas: 18 },
-  { vehiculo: "Transit", salidas: 8 },
-  { vehiculo: "Suburban", salidas: 6 },
-  { vehiculo: "Crafter", salidas: 3 },
-  { vehiculo: "Prius", salidas: 14 },
-];
-
-const dataPorDepto = [
-  { name: "Docencia", value: 35 },
-  { name: "Directivo", value: 20 },
-  { name: "Vinculación", value: 25 },
-  { name: "Administrativo", value: 15 },
-  { name: "Rectoría", value: 5 },
-];
-
-const COLORES_PIE = ["#1b4f91", "#16a34a", "#ea580c", "#7c3aed", "#64748b"];
-
-const agendaEventos = [
-  { id: 1, titulo: "Salida GDL - Reunión", vehiculo: "Toyota Hilux", placas: "JAL-123-A", hora: "08:00", destino: "Guadalajara", estado: "Aprobado", color: "bg-green-100 border-green-400 text-green-800", dia: 22 },
-  { id: 2, titulo: "Mantenimiento Urvan", vehiculo: "Nissan Urvan", placas: "JAL-456-B", hora: "09:00", destino: "Taller Central", estado: "Mantenimiento", color: "bg-orange-100 border-orange-400 text-orange-800", dia: 22 },
-  { id: 3, titulo: "Visita Académica Autlán", vehiculo: "Ford Transit", placas: "JAL-789-C", hora: "07:00", destino: "Autlán de Navarro", estado: "Aprobado", color: "bg-green-100 border-green-400 text-green-800", dia: 23 },
-  { id: 4, titulo: "Bloqueo por revisión", vehiculo: "VW Crafter", placas: "JAL-345-E", hora: "—", destino: "—", estado: "Bloqueado", color: "bg-red-100 border-red-400 text-red-800", dia: 24 },
-  { id: 5, titulo: "Congreso Puerto Vallarta", vehiculo: "Nissan Urvan", placas: "JAL-456-B", hora: "06:30", destino: "Puerto Vallarta", estado: "En curso", color: "bg-blue-100 border-blue-400 text-blue-800", dia: 24 },
-];
-
-// ─── Shared Components ────────────────────────────────────────────────────────
-
-const estadoVehiculoConfig: Record<EstadoVehiculo, { bg: string; text: string; dot: string }> = {
-  "Disponible":       { bg: "bg-emerald-50",  text: "text-emerald-700",  dot: "bg-emerald-500" },
-  "Apartado":         { bg: "bg-blue-50",     text: "text-blue-700",     dot: "bg-blue-500" },
-  "En uso":           { bg: "bg-indigo-50",   text: "text-indigo-700",   dot: "bg-indigo-500" },
-  "En mantenimiento": { bg: "bg-amber-50",    text: "text-amber-700",    dot: "bg-amber-500" },
-  "Fuera de servicio":{ bg: "bg-red-50",      text: "text-red-700",      dot: "bg-red-500" },
+const roleViews: Record<RolNombre, VistaApp[]> = {
+  Administrador: [
+    "dashboard",
+    "agenda",
+    "vehiculos",
+    "solicitudes",
+    "salidas",
+    "combustible",
+    "bitacora",
+    "fallas",
+    "mantenimiento",
+    "reportes",
+    "usuarios",
+    "configuracion",
+  ],
+  Chofer: ["dashboard", "agenda", "salidas", "combustible", "bitacora", "fallas", "configuracion"],
+  Solicitante: ["agenda", "solicitudes", "configuracion"],
 };
 
-const estadoSolConfig: Record<string, { bg: string; text: string }> = {
-  "Pendiente":   { bg: "bg-yellow-50",  text: "text-yellow-700" },
-  "Aprobado":    { bg: "bg-emerald-50", text: "text-emerald-700" },
-  "Rechazado":   { bg: "bg-red-50",     text: "text-red-700" },
-  "Cancelado":   { bg: "bg-gray-100",   text: "text-gray-600" },
-  "En curso":    { bg: "bg-blue-50",    text: "text-blue-700" },
-  "Finalizado":  { bg: "bg-slate-100",  text: "text-slate-600" },
-  "Urgente":     { bg: "bg-rose-50",    text: "text-rose-700" },
-  "Normal":      { bg: "bg-gray-50",    text: "text-gray-600" },
+const viewLabels: Record<VistaApp, string> = {
+  dashboard: "Dashboard",
+  agenda: "Agenda",
+  vehiculos: "Vehículos",
+  solicitudes: "Solicitudes",
+  salidas: "Viajes / Salidas",
+  combustible: "Combustible",
+  bitacora: "Bitácora",
+  fallas: "Fallas",
+  mantenimiento: "Mantenimiento",
+  reportes: "Reportes",
+  usuarios: "Usuarios",
+  configuracion: "Configuración",
 };
 
-function StatusBadge({ estado, size = "sm" }: { estado: string; size?: "sm" | "md" }) {
-  const cfg = estadoSolConfig[estado] ?? { bg: "bg-gray-100", text: "text-gray-600" };
-  const pad = size === "md" ? "px-3 py-1 text-sm" : "px-2 py-0.5 text-xs";
+const viewIcons: Record<VistaApp, React.ElementType> = {
+  dashboard: LayoutDashboard,
+  agenda: CalendarDays,
+  vehiculos: Truck,
+  solicitudes: ClipboardList,
+  salidas: Car,
+  combustible: Fuel,
+  bitacora: BookOpen,
+  fallas: AlertTriangle,
+  mantenimiento: Wrench,
+  reportes: BarChart2,
+  usuarios: Users,
+  configuracion: Settings,
+};
+
+function TSJLogo({ compact = false, inverse = false }: { compact?: boolean; inverse?: boolean }) {
   return (
-    <span className={`inline-flex items-center rounded-full font-medium ${pad} ${cfg.bg} ${cfg.text}`}>
-      {estado}
-    </span>
+    <div className="flex items-center gap-3">
+      <img src="/tsj-logo.svg" alt="Tecnológico Superior de Jalisco" className="h-12 w-12 rounded-xl object-cover shadow-sm" />
+      {!compact ? (
+        <div className="leading-tight">
+          <p className={`text-sm font-bold ${inverse ? "text-white" : "text-foreground"}`}>Tecnológico</p>
+          <p className={`text-sm font-bold ${inverse ? "text-white" : "text-foreground"}`}>Superior de Jalisco</p>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
-function VehicleStatusBadge({ estado }: { estado: EstadoVehiculo }) {
-  const cfg = estadoVehiculoConfig[estado];
-  return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${cfg.bg} ${cfg.text}`}>
-      <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
-      {estado}
-    </span>
-  );
+const estadoVehiculoText: Record<EstadoVehiculo, string> = {
+  disponible: "Disponible",
+  apartado: "Apartado",
+  en_uso: "En uso",
+  mantenimiento: "Mantenimiento",
+  fuera_servicio: "Fuera de servicio",
+};
+
+const estadoColor: Record<string, string> = {
+  disponible: "bg-emerald-50 text-emerald-700",
+  apartado: "bg-blue-50 text-blue-700",
+  en_uso: "bg-indigo-50 text-indigo-700",
+  mantenimiento: "bg-amber-50 text-amber-700",
+  fuera_servicio: "bg-red-50 text-red-700",
+  pendiente: "bg-yellow-50 text-yellow-700",
+  aprobada: "bg-emerald-50 text-emerald-700",
+  rechazada: "bg-red-50 text-red-700",
+  cancelada: "bg-gray-100 text-gray-600",
+  programada: "bg-blue-50 text-blue-700",
+  en_curso: "bg-indigo-50 text-indigo-700",
+  finalizada: "bg-slate-100 text-slate-700",
+  urgente: "bg-rose-50 text-rose-700",
+  normal: "bg-gray-50 text-gray-600",
+  prioritaria: "bg-orange-50 text-orange-700",
+};
+
+function todayISO() {
+  return new Date().toISOString().slice(0, 16);
 }
 
-function DashboardCard({ label, value, sub, icon: Icon, color }: {
-  label: string; value: string | number; sub?: string;
-  icon: React.ElementType; color: string;
-}) {
+function dateOnly(value: string) {
+  return value.slice(0, 10);
+}
+
+function overlaps(startA: string, endA: string, startB: string, endB: string) {
+  return startA < endB && endA > startB;
+}
+
+function dayRangeOverlaps(startA: string, endA: string, startB: string, endB: string) {
+  return dateOnly(startA) <= dateOnly(endB) && dateOnly(endA) >= dateOnly(startB);
+}
+
+function isValidRange(start: string, end: string) {
+  return Boolean(start && end && end > start);
+}
+
+function formatDateTime(value: string) {
+  if (!value) return "Pendiente";
+  return new Date(value).toLocaleString("es-MX", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function byId<T extends Record<string, unknown>>(items: T[], key: keyof T, id: number) {
+  return items.find((item) => Number(item[key]) === id);
+}
+
+function roleFor(db: SistemaVehicularDB, user: Usuario): RolNombre {
+  return byId(db.roles, "id_rol", user.id_rol)?.nombre_rol ?? "Solicitante";
+}
+
+function userName(db: SistemaVehicularDB, id: number) {
+  const user = byId(db.usuarios, "id_usuario", id);
+  return user ? `${user.nombre} ${user.apellido}` : "Sin usuario";
+}
+
+function vehicleName(db: SistemaVehicularDB, id: number) {
+  const vehiculo = byId(db.vehiculos, "id_vehiculo", id);
+  return vehiculo ? `${vehiculo.marca} ${vehiculo.modelo} (${vehiculo.placas})` : "Sin vehículo";
+}
+
+function solicitudFolio(id: number) {
+  return `SOL-${String(id).padStart(3, "0")}`;
+}
+
+function salidaFolio(id: number) {
+  return `SAL-${String(id).padStart(3, "0")}`;
+}
+
+function mapUrl(query: string) {
+  return `https://www.openstreetmap.org/export/embed.html?layer=mapnik&query=${encodeURIComponent(query || "El Grullo, Jalisco, Mexico")}`;
+}
+
+function MiniMap({ query }: { query: string }) {
   return (
-    <div className="bg-card rounded-xl border border-border p-5 flex items-start gap-4 hover:shadow-md transition-shadow">
-      <div className={`p-3 rounded-lg ${color}`}>
-        <Icon className="w-5 h-5" />
-      </div>
-      <div className="min-w-0">
-        <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide truncate">{label}</p>
-        <p className="text-2xl font-bold mt-0.5" style={{ fontFamily: "var(--font-family-display)" }}>{value}</p>
-        {sub && <p className="text-xs text-muted-foreground mt-0.5">{sub}</p>}
+    <div className="overflow-hidden rounded-xl border border-border bg-muted">
+      <iframe
+        title={`Mapa de ${query}`}
+        src={mapUrl(query)}
+        className="h-52 w-full border-0"
+        loading="lazy"
+      />
+      <div className="flex items-center justify-between gap-3 bg-card px-3 py-2 text-xs">
+        <span className="truncate font-semibold">{query}</span>
+        <a className="text-primary hover:underline" href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(query)}`} target="_blank" rel="noreferrer">
+          Abrir mapa
+        </a>
       </div>
     </div>
   );
 }
 
-function PageHeader({ title, sub, actions }: { title: string; sub?: string; actions?: React.ReactNode }) {
+function findSolicitudConflicts(db: SistemaVehicularDB, solicitud: Pick<SolicitudVehiculo, "id_solicitante" | "id_vehiculo" | "fecha_hora_salida" | "fecha_hora_regreso_estimada">, ignoreId?: number) {
+  return db.solicitudes_vehiculo.filter((existing) => {
+    if (existing.id_solicitud === ignoreId) return false;
+    if (["rechazada", "cancelada"].includes(existing.estado_solicitud)) return false;
+    const sameRequesterSameDay = existing.id_solicitante === solicitud.id_solicitante && dayRangeOverlaps(solicitud.fecha_hora_salida, solicitud.fecha_hora_regreso_estimada, existing.fecha_hora_salida, existing.fecha_hora_regreso_estimada);
+    const sameVehicleSameTime = existing.id_vehiculo === solicitud.id_vehiculo && overlaps(solicitud.fecha_hora_salida, solicitud.fecha_hora_regreso_estimada, existing.fecha_hora_salida, existing.fecha_hora_regreso_estimada);
+    return sameRequesterSameDay || sameVehicleSameTime;
+  });
+}
+
+function syncSolicitudEvent(db: SistemaVehicularDB, solicitud: SolicitudVehiculo): EventoCalendario {
+  const existing = db.calendario_agenda.find((event) => event.id_solicitud === solicitud.id_solicitud);
+  const isApproved = solicitud.estado_solicitud === "aprobada";
+  const isClosed = solicitud.estado_solicitud === "rechazada" || solicitud.estado_solicitud === "cancelada";
+  return {
+    id_evento_calendario: existing?.id_evento_calendario ?? nextId(db.calendario_agenda, "id_evento_calendario"),
+    id_solicitud: solicitud.id_solicitud,
+    id_vehiculo: solicitud.id_vehiculo,
+    id_usuario_creador: solicitud.id_solicitante,
+    titulo: `${solicitudFolio(solicitud.id_solicitud)} · ${solicitud.destino}`,
+    descripcion: `${userName(db, solicitud.id_solicitante)} · ${solicitud.motivo_salida}`,
+    fecha_inicio: solicitud.fecha_hora_salida,
+    fecha_fin: solicitud.fecha_hora_regreso_estimada,
+    tipo_evento: isApproved ? "salida" : "apartado",
+    estado_evento: isClosed ? "cancelado" : "activo",
+    color_evento: isClosed ? "#dc2626" : isApproved ? "#16a34a" : "#2563eb",
+    visible_para_solicitante: true,
+    visible_para_chofer: true,
+    visible_para_administrador: true,
+  };
+}
+
+function roleUsers(db: SistemaVehicularDB, role: RolNombre) {
+  const roleId = db.roles.find((r) => r.nombre_rol === role)?.id_rol;
+  return db.usuarios.filter((u) => u.id_rol === roleId && u.estado === "activo");
+}
+
+function Badge({ value }: { value: string }) {
   return (
-    <div className="flex items-center justify-between mb-6">
-      <div>
-        <h1 className="text-xl font-semibold" style={{ fontFamily: "var(--font-family-display)" }}>{title}</h1>
-        {sub && <p className="text-sm text-muted-foreground mt-0.5">{sub}</p>}
-      </div>
-      {actions && <div className="flex items-center gap-2">{actions}</div>}
-    </div>
+    <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${estadoColor[value] ?? "bg-gray-100 text-gray-700"}`}>
+      {value.replaceAll("_", " ")}
+    </span>
   );
 }
 
-function Btn({ children, variant = "primary", size = "md", onClick, className = "" }: {
-  children: React.ReactNode; variant?: "primary" | "secondary" | "ghost" | "danger";
-  size?: "sm" | "md"; onClick?: () => void; className?: string;
+function Button({
+  children,
+  onClick,
+  type = "button",
+  variant = "primary",
+  disabled = false,
+}: {
+  children: React.ReactNode;
+  onClick?: () => void;
+  type?: "button" | "submit";
+  variant?: "primary" | "secondary" | "ghost" | "danger";
+  disabled?: boolean;
 }) {
-  const base = "inline-flex items-center gap-1.5 rounded-lg font-medium transition-all focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-1";
-  const sizes = { sm: "px-3 py-1.5 text-xs", md: "px-4 py-2 text-sm" };
   const variants = {
-    primary: "bg-primary text-primary-foreground hover:bg-primary/90",
-    secondary: "bg-secondary text-secondary-foreground border border-border hover:bg-muted",
+    primary: "bg-primary text-primary-foreground shadow-sm hover:-translate-y-0.5 hover:bg-primary/90 hover:shadow-md active:translate-y-0",
+    secondary: "bg-secondary text-secondary-foreground border border-border shadow-sm hover:-translate-y-0.5 hover:bg-muted hover:shadow-md active:translate-y-0",
     ghost: "text-muted-foreground hover:bg-muted hover:text-foreground",
-    danger: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
+    danger: "bg-destructive text-destructive-foreground shadow-sm hover:-translate-y-0.5 hover:bg-destructive/90 hover:shadow-md active:translate-y-0",
   };
   return (
-    <button className={`${base} ${sizes[size]} ${variants[variant]} ${className}`} onClick={onClick}>
+    <button
+      type={type}
+      onClick={onClick}
+      disabled={disabled}
+      className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:translate-y-0 disabled:opacity-50 ${variants[variant]}`}
+    >
       {children}
     </button>
   );
 }
 
-function FilterBar({ children }: { children: React.ReactNode }) {
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center gap-2 mb-4 p-3 bg-card border border-border rounded-xl">
-      <Filter className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+    <label className="flex flex-col gap-1.5 text-xs font-semibold text-muted-foreground">
+      {label}
       {children}
-    </div>
+    </label>
   );
 }
 
-function Select({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return (
-    <select className={`text-sm border border-border rounded-lg px-3 py-1.5 bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring ${className}`}>
-      {children}
-    </select>
-  );
-}
-
-function Input({ placeholder, className = "", type = "text" }: { placeholder?: string; className?: string; type?: string }) {
+function TextInput(props: React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input
-      type={type}
-      placeholder={placeholder}
-      className={`text-sm border border-border rounded-lg px-3 py-1.5 bg-input-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring ${className}`}
+      {...props}
+      className={`rounded-lg border border-border bg-input-background px-3 py-2 text-sm text-foreground shadow-inner outline-none transition focus:border-primary focus:bg-white focus:ring-2 focus:ring-ring ${props.className ?? ""}`}
     />
   );
 }
 
-function DataTable({ columns, rows }: { columns: string[]; rows: React.ReactNode[][] }) {
+function SelectInput(props: React.SelectHTMLAttributes<HTMLSelectElement>) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-border bg-card">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b border-border bg-muted/40">
-            {columns.map((col) => (
-              <th key={col} className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide whitespace-nowrap">
-                {col}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, i) => (
-            <tr key={i} className="border-b border-border last:border-0 hover:bg-muted/30 transition-colors">
-              {row.map((cell, j) => (
-                <td key={j} className="px-4 py-3 text-foreground whitespace-nowrap">
-                  {cell}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <select
+      {...props}
+      className={`rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground shadow-inner outline-none transition focus:border-primary focus:bg-white focus:ring-2 focus:ring-ring ${props.className ?? ""}`}
+    />
   );
 }
 
-function AlertaItem({ tipo, msg, nivel }: { tipo: string; msg: string; nivel: "alto" | "medio" | "bajo" }) {
-  const colors = {
-    alto: "border-l-red-500 bg-red-50 text-red-800",
-    medio: "border-l-amber-500 bg-amber-50 text-amber-800",
-    bajo: "border-l-blue-500 bg-blue-50 text-blue-800",
-  };
-  const icons = { alto: AlertCircle, medio: AlertTriangle, bajo: Bell };
-  const Icon = icons[nivel];
+function TextArea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return (
-    <div className={`flex items-start gap-3 p-3 rounded-r-lg border-l-4 ${colors[nivel]}`}>
-      <Icon className="w-4 h-4 mt-0.5 flex-shrink-0" />
-      <div className="min-w-0">
-        <p className="text-xs font-semibold">{tipo}</p>
-        <p className="text-xs mt-0.5 opacity-80">{msg}</p>
-      </div>
-    </div>
+    <textarea
+      {...props}
+      className={`min-h-24 rounded-lg border border-border bg-input-background px-3 py-2 text-sm text-foreground shadow-inner outline-none transition focus:border-primary focus:bg-white focus:ring-2 focus:ring-ring ${props.className ?? ""}`}
+    />
   );
 }
 
-// ─── Módulo Dashboard ─────────────────────────────────────────────────────────
-
-function ModuloDashboard() {
-  return (
-    <div>
-      <PageHeader
-        title="Dashboard Operativo"
-        sub="Tecnológico Superior de Jalisco — Unidad El Grullo"
-        actions={
-          <Btn variant="secondary" size="sm">
-            <RefreshCw className="w-3.5 h-3.5" /> Actualizar
-          </Btn>
-        }
-      />
-
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <DashboardCard label="Vehículos disponibles" value={2} sub="de 6 en flota" icon={CheckCircle} color="bg-emerald-100 text-emerald-700" />
-        <DashboardCard label="Vehículos en uso" value={1} sub="Salidas activas" icon={Navigation} color="bg-blue-100 text-blue-700" />
-        <DashboardCard label="Solicitudes pendientes" value={3} sub="Requieren atención" icon={ClipboardList} color="bg-yellow-100 text-yellow-700" />
-        <DashboardCard label="Solicitudes urgentes" value={2} sub="Alta prioridad" icon={Zap} color="bg-rose-100 text-rose-700" />
-        <DashboardCard label="Presupuesto combustible" value="$48,320" sub="Disponible este mes" icon={DollarSign} color="bg-teal-100 text-teal-700" />
-        <DashboardCard label="Fallas pendientes" value={1} sub="Sin atender" icon={AlertTriangle} color="bg-orange-100 text-orange-700" />
-        <DashboardCard label="Mantenimientos próximos" value={2} sub="Próximos 30 días" icon={Wrench} color="bg-purple-100 text-purple-700" />
-        <DashboardCard label="Salidas programadas hoy" value={2} sub="22 de mayo 2026" icon={CalendarDays} color="bg-indigo-100 text-indigo-700" />
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 mb-6">
-        {/* Alertas */}
-        <div className="bg-card border border-border rounded-xl p-4">
-          <h3 className="font-semibold text-sm mb-3 flex items-center gap-2">
-            <Bell className="w-4 h-4 text-amber-500" /> Alertas del sistema
-          </h3>
-          <div className="flex flex-col gap-2">
-            <AlertaItem tipo="Mantenimiento próximo" msg="Toyota Hilux — km 50,000 en 1,800 km" nivel="medio" />
-            <AlertaItem tipo="Falla crítica" msg="Frenos traseros Hilux — sin atender" nivel="alto" />
-            <AlertaItem tipo="Combustible bajo" msg="Chevrolet Suburban — nivel 20%" nivel="alto" />
-            <AlertaItem tipo="Solicitud urgente" msg="SOL-005 pendiente de aprobación" nivel="medio" />
-            <AlertaItem tipo="Vehículo fuera de servicio" msg="VW Crafter — sin fecha de reintegro" nivel="alto" />
-          </div>
-        </div>
-
-        {/* Agenda del día */}
-        <div className="lg:col-span-2 bg-card border border-border rounded-xl p-4">
-          <h3 className="font-semibold text-sm mb-3 flex items-center gap-2">
-            <CalendarDays className="w-4 h-4 text-primary" /> Agenda — Próximos eventos
-          </h3>
-          <div className="flex flex-col gap-2">
-            {agendaEventos.slice(0, 4).map((ev) => (
-              <div key={ev.id} className={`flex items-center gap-3 p-3 rounded-lg border-l-4 ${ev.color}`}>
-                <div className="text-xs font-semibold w-10 flex-shrink-0">{ev.hora}</div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs font-semibold truncate">{ev.titulo}</p>
-                  <p className="text-xs opacity-75 truncate">{ev.vehiculo} · {ev.placas} · {ev.destino}</p>
-                </div>
-                <StatusBadge estado={ev.estado} />
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Solicitudes recientes */}
-      <div className="bg-card border border-border rounded-xl p-4">
-        <h3 className="font-semibold text-sm mb-3 flex items-center gap-2">
-          <ClipboardList className="w-4 h-4 text-primary" /> Solicitudes recientes
-        </h3>
-        <DataTable
-          columns={["Folio", "Solicitante", "Vehículo", "Destino", "Fecha", "Prioridad", "Estado", "Acciones"]}
-          rows={solicitudes.map((s) => [
-            <span className="font-mono text-xs text-primary font-semibold">{s.folio}</span>,
-            s.solicitante,
-            <span>{s.vehiculo} <span className="text-muted-foreground text-xs">({s.placas})</span></span>,
-            s.destino,
-            <span className="font-mono text-xs">{s.fecha}</span>,
-            <StatusBadge estado={s.prioridad} />,
-            <StatusBadge estado={s.estado} />,
-            <div className="flex items-center gap-1">
-              <Btn variant="ghost" size="sm"><Eye className="w-3.5 h-3.5" /></Btn>
-              <Btn variant="ghost" size="sm"><ThumbsUp className="w-3.5 h-3.5 text-emerald-600" /></Btn>
-              <Btn variant="ghost" size="sm"><ThumbsDown className="w-3.5 h-3.5 text-red-500" /></Btn>
-            </div>
-          ])}
-        />
-      </div>
-    </div>
-  );
+function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  return <div className={`rounded-xl border border-border bg-card p-4 ${className}`}>{children}</div>;
 }
 
-// ─── Módulo Agenda ────────────────────────────────────────────────────────────
-
-function ModuloAgenda() {
-  const dias = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
-  const semana = [19, 20, 21, 22, 23, 24, 25];
-
-  return (
-    <div>
-      <PageHeader
-        title="Agenda y Calendario"
-        sub="Vista semanal — Mayo 2026"
-        actions={
-          <>
-            <Btn variant="secondary" size="sm"><ChevronLeft className="w-3.5 h-3.5" /></Btn>
-            <span className="text-sm font-medium px-2">19 – 25 mayo 2026</span>
-            <Btn variant="secondary" size="sm"><ChevronRight className="w-3.5 h-3.5" /></Btn>
-            <Btn variant="primary" size="sm"><Plus className="w-3.5 h-3.5" /> Nuevo evento</Btn>
-          </>
-        }
-      />
-
-      <FilterBar>
-        <Select><option>Todos los vehículos</option>{vehiculos.map(v => <option key={v.id}>{v.placas}</option>)}</Select>
-        <Select><option>Todos los estados</option><option>Aprobado</option><option>En curso</option><option>Bloqueado</option><option>Mantenimiento</option></Select>
-        <Select><option>Todos los choferes</option><option>Ing. Luis Torres</option><option>Sr. Miguel Ramos</option></Select>
-      </FilterBar>
-
-      {/* Leyenda */}
-      <div className="flex flex-wrap gap-3 mb-4 text-xs">
-        {[
-          { color: "bg-blue-400", label: "Apartado" },
-          { color: "bg-green-500", label: "Aprobado / En curso" },
-          { color: "bg-amber-400", label: "Mantenimiento" },
-          { color: "bg-red-500", label: "Bloqueado" },
-          { color: "bg-purple-500", label: "Evento institucional" },
-        ].map((l) => (
-          <span key={l.label} className="flex items-center gap-1.5 text-muted-foreground">
-            <span className={`w-3 h-3 rounded-sm ${l.color}`} /> {l.label}
-          </span>
-        ))}
-      </div>
-
-      {/* Grilla semanal */}
-      <div className="bg-card border border-border rounded-xl overflow-hidden">
-        <div className="grid grid-cols-7 border-b border-border">
-          {dias.map((d, i) => (
-            <div key={d} className={`p-3 text-center border-r border-border last:border-r-0 ${semana[i] === 22 ? "bg-primary/5" : ""}`}>
-              <p className="text-xs text-muted-foreground font-medium">{d}</p>
-              <p className={`text-lg font-bold mt-0.5 ${semana[i] === 22 ? "text-primary" : ""}`} style={{ fontFamily: "var(--font-family-display)" }}>
-                {semana[i]}
-              </p>
-            </div>
-          ))}
-        </div>
-        <div className="grid grid-cols-7 min-h-48">
-          {semana.map((dia) => (
-            <div key={dia} className={`p-2 border-r border-border last:border-r-0 flex flex-col gap-1 ${dia === 22 ? "bg-primary/5" : ""}`}>
-              {agendaEventos.filter(e => e.dia === dia).map((ev) => (
-                <div key={ev.id} className={`rounded border-l-2 px-1.5 py-1 text-xs cursor-pointer hover:opacity-80 transition-opacity ${ev.color}`}>
-                  <p className="font-semibold truncate">{ev.hora !== "—" ? ev.hora + " " : ""}{ev.titulo}</p>
-                  <p className="truncate opacity-75">{ev.placas}</p>
-                </div>
-              ))}
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ─── Módulo Vehículos ─────────────────────────────────────────────────────────
-
-function FuelBar({ pct }: { pct: number }) {
-  const color = pct > 60 ? "bg-emerald-500" : pct > 30 ? "bg-amber-400" : "bg-red-500";
-  return (
-    <div className="flex items-center gap-2">
-      <div className="flex-1 h-2 rounded-full bg-muted overflow-hidden">
-        <div className={`h-full rounded-full ${color} transition-all`} style={{ width: `${pct}%` }} />
-      </div>
-      <span className="text-xs font-mono text-muted-foreground w-8">{pct}%</span>
-    </div>
-  );
-}
-
-function VehicleCard({ v }: { v: typeof vehiculos[0] }) {
-  return (
-    <div className="bg-card border border-border rounded-xl p-4 flex flex-col gap-3 hover:shadow-md transition-shadow">
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <p className="font-bold text-sm" style={{ fontFamily: "var(--font-family-display)" }}>{v.marca} {v.modelo}</p>
-          <p className="text-xs text-muted-foreground">{v.año} · {v.tipo}</p>
-        </div>
-        <VehicleStatusBadge estado={v.estado} />
-      </div>
-      <div className="flex items-center gap-2">
-        <div className="bg-primary/10 text-primary rounded-lg px-2.5 py-1 text-sm font-mono font-semibold">{v.placas}</div>
-        <span className="text-xs text-muted-foreground">{v.capacidad}</span>
-      </div>
-      <div className="grid grid-cols-2 gap-2 text-xs">
-        <div>
-          <p className="text-muted-foreground">Kilometraje</p>
-          <p className="font-semibold font-mono">{v.km.toLocaleString()} km</p>
-        </div>
-        <div>
-          <p className="text-muted-foreground">Combustible</p>
-          <FuelBar pct={v.combustible} />
-        </div>
-        <div>
-          <p className="text-muted-foreground">Último mant.</p>
-          <p className="font-medium">{v.ultimoMant}</p>
-        </div>
-        <div>
-          <p className="text-muted-foreground">Próximo mant.</p>
-          <p className="font-medium">{v.proximoMant}</p>
-        </div>
-      </div>
-      <div className="flex gap-2 pt-1 border-t border-border">
-        <Btn variant="secondary" size="sm" className="flex-1"><Eye className="w-3.5 h-3.5" /> Ver detalle</Btn>
-        <Btn variant="ghost" size="sm"><Edit2 className="w-3.5 h-3.5" /></Btn>
-      </div>
-    </div>
-  );
-}
-
-function ModuloVehiculos() {
-  return (
-    <div>
-      <PageHeader
-        title="Gestión de Vehículos"
-        sub="Flota vehicular registrada"
-        actions={<Btn variant="primary" size="sm"><Plus className="w-3.5 h-3.5" /> Agregar vehículo</Btn>}
-      />
-      <FilterBar>
-        <Select><option>Todos los estados</option>{(["Disponible","Apartado","En uso","En mantenimiento","Fuera de servicio"] as EstadoVehiculo[]).map(e => <option key={e}>{e}</option>)}</Select>
-        <Select><option>Todos los tipos</option><option>Camioneta</option><option>Van</option><option>SUV</option><option>Autobús</option><option>Sedán</option></Select>
-        <Input placeholder="Buscar por placa o modelo..." className="flex-1 min-w-40" />
-      </FilterBar>
-
-      {/* Resumen rápido */}
-      <div className="flex flex-wrap gap-2 mb-5">
-        {(["Disponible","Apartado","En uso","En mantenimiento","Fuera de servicio"] as EstadoVehiculo[]).map((e) => {
-          const cnt = vehiculos.filter(v => v.estado === e).length;
-          const cfg = estadoVehiculoConfig[e];
-          return (
-            <span key={e} className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${cfg.bg} ${cfg.text}`}>
-              <span className={`w-2 h-2 rounded-full ${cfg.dot}`} /> {e}: {cnt}
-            </span>
-          );
-        })}
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-        {vehiculos.map((v) => <VehicleCard key={v.id} v={v} />)}
-      </div>
-    </div>
-  );
-}
-
-// ─── Módulo Solicitudes ───────────────────────────────────────────────────────
-
-function ModuloSolicitudes() {
-  const [vista, setVista] = useState<"lista" | "form">("lista");
-  return (
-    <div>
-      <PageHeader
-        title="Solicitudes de Vehículo"
-        sub="Gestión y aprobación de solicitudes"
-        actions={
-          <div className="flex gap-2">
-            <Btn variant={vista === "lista" ? "primary" : "secondary"} size="sm" onClick={() => setVista("lista")}><ClipboardList className="w-3.5 h-3.5" /> Lista</Btn>
-            <Btn variant={vista === "form" ? "primary" : "secondary"} size="sm" onClick={() => setVista("form")}><Plus className="w-3.5 h-3.5" /> Nueva solicitud</Btn>
-          </div>
-        }
-      />
-
-      {vista === "lista" ? (
-        <>
-          <FilterBar>
-            <Select><option>Todos los estados</option><option>Pendiente</option><option>Aprobado</option><option>Rechazado</option><option>Cancelado</option><option>En curso</option></Select>
-            <Select><option>Todas las prioridades</option><option>Normal</option><option>Urgente</option></Select>
-            <Input type="date" />
-            <Input placeholder="Buscar solicitante..." className="flex-1 min-w-40" />
-          </FilterBar>
-
-          {/* Stats rápidas */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
-            {[
-              { label: "Pendientes", val: 2, color: "text-yellow-700 bg-yellow-50" },
-              { label: "Aprobadas", val: 1, color: "text-emerald-700 bg-emerald-50" },
-              { label: "En curso", val: 1, color: "text-blue-700 bg-blue-50" },
-              { label: "Rechazadas", val: 1, color: "text-red-700 bg-red-50" },
-            ].map((s) => (
-              <div key={s.label} className={`rounded-xl px-4 py-3 ${s.color}`}>
-                <p className="text-2xl font-bold" style={{ fontFamily: "var(--font-family-display)" }}>{s.val}</p>
-                <p className="text-xs font-medium mt-0.5">{s.label}</p>
-              </div>
-            ))}
-          </div>
-
-          <DataTable
-            columns={["Folio", "Solicitante", "Vehículo", "Destino", "Fecha salida", "Prioridad", "Estado", "Acciones"]}
-            rows={solicitudes.map((s) => [
-              <span className="font-mono text-xs font-semibold text-primary">{s.folio}</span>,
-              <div><p className="font-medium">{s.solicitante}</p></div>,
-              <div><p>{s.vehiculo}</p><p className="text-xs text-muted-foreground font-mono">{s.placas}</p></div>,
-              s.destino,
-              <span className="font-mono text-xs">{s.fecha} {s.hora}</span>,
-              <StatusBadge estado={s.prioridad} />,
-              <StatusBadge estado={s.estado} />,
-              <div className="flex items-center gap-1">
-                <Btn variant="ghost" size="sm"><Eye className="w-3.5 h-3.5" /></Btn>
-                <Btn variant="ghost" size="sm"><Edit2 className="w-3.5 h-3.5" /></Btn>
-                <Btn variant="ghost" size="sm"><ThumbsUp className="w-3.5 h-3.5 text-emerald-600" /></Btn>
-                <Btn variant="ghost" size="sm"><ThumbsDown className="w-3.5 h-3.5 text-red-500" /></Btn>
-              </div>
-            ])}
-          />
-        </>
-      ) : (
-        <div className="bg-card border border-border rounded-xl p-6 max-w-2xl">
-          <h3 className="font-semibold mb-4 flex items-center gap-2">
-            <ClipboardList className="w-4 h-4 text-primary" /> Nueva solicitud de vehículo
-          </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {[
-              { label: "Solicitante", type: "text", placeholder: "Nombre del solicitante" },
-              { label: "Departamento", type: "text", placeholder: "Departamento" },
-              { label: "Destino", type: "text", placeholder: "Ciudad / municipio de destino" },
-              { label: "Motivo de salida", type: "text", placeholder: "Motivo o propósito del viaje" },
-            ].map((f) => (
-              <div key={f.label}>
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide block mb-1">{f.label}</label>
-                <Input placeholder={f.placeholder} className="w-full" type={f.type} />
-              </div>
-            ))}
-            <div>
-              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide block mb-1">Vehículo solicitado</label>
-              <Select className="w-full">
-                <option>Seleccionar vehículo...</option>
-                {vehiculos.filter(v => v.estado === "Disponible").map(v => (
-                  <option key={v.id}>{v.marca} {v.modelo} — {v.placas}</option>
-                ))}
-              </Select>
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide block mb-1">Tipo de salida</label>
-              <Select className="w-full">
-                <option>Seleccionar tipo...</option>
-                <option>Visita institucional</option>
-                <option>Congreso / evento</option>
-                <option>Gestión administrativa</option>
-                <option>Visita académica</option>
-                <option>Otro</option>
-              </Select>
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide block mb-1">Fecha y hora de salida</label>
-              <Input type="datetime-local" className="w-full" />
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide block mb-1">Fecha y hora de regreso estimada</label>
-              <Input type="datetime-local" className="w-full" />
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide block mb-1">Prioridad</label>
-              <Select className="w-full">
-                <option>Normal</option>
-                <option>Urgente</option>
-              </Select>
-            </div>
-            <div className="sm:col-span-2">
-              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide block mb-1">Observaciones</label>
-              <textarea className="w-full text-sm border border-border rounded-lg px-3 py-2 bg-input-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring resize-none" rows={3} placeholder="Información adicional..." />
-            </div>
-          </div>
-          <div className="flex gap-2 mt-5 pt-4 border-t border-border">
-            <Btn variant="primary">Enviar solicitud</Btn>
-            <Btn variant="secondary" onClick={() => setVista("lista")}>Cancelar</Btn>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ─── Módulo Viajes ────────────────────────────────────────────────────────────
-
-function ModuloViajes() {
-  const viajes = [
-    { id: "SAL-001", solicitud: "SOL-003", chofer: "Ing. Luis Torres", vehiculo: "Nissan Urvan", placas: "JAL-456-B", salida: "2026-05-24 06:30", regreso: "—", kmInicial: 92000, kmFinal: "—", combInicial: "80%", combFinal: "—", estado: "En curso" },
-    { id: "SAL-002", solicitud: "SOL-002", chofer: "Sr. Miguel Ramos", vehiculo: "Ford Transit", placas: "JAL-789-C", salida: "2026-05-23 07:00", regreso: "2026-05-23 20:15", kmInicial: 21100, kmFinal: 21380, combInicial: "90%", combFinal: "55%", estado: "Finalizado" },
-  ];
-
-  return (
-    <div>
-      <PageHeader title="Viajes y Salidas" sub="Control de salidas reales de vehículos" />
-      <FilterBar>
-        <Select><option>Todos los estados</option><option>En curso</option><option>Finalizado</option><option>Cancelado</option></Select>
-        <Input type="date" />
-        <Select><option>Todos los choferes</option><option>Ing. Luis Torres</option><option>Sr. Miguel Ramos</option></Select>
-      </FilterBar>
-      <DataTable
-        columns={["Folio", "Solicitud", "Chofer", "Vehículo", "Salida", "Regreso", "Km inicial", "Km final", "Estado", "Acciones"]}
-        rows={viajes.map((v) => [
-          <span className="font-mono text-xs font-semibold text-primary">{v.id}</span>,
-          <span className="font-mono text-xs text-muted-foreground">{v.solicitud}</span>,
-          v.chofer,
-          <div><p>{v.vehiculo}</p><p className="text-xs text-muted-foreground font-mono">{v.placas}</p></div>,
-          <span className="font-mono text-xs">{v.salida}</span>,
-          <span className="font-mono text-xs">{v.regreso}</span>,
-          <span className="font-mono text-xs">{typeof v.kmInicial === "number" ? v.kmInicial.toLocaleString() : v.kmInicial}</span>,
-          <span className="font-mono text-xs">{typeof v.kmFinal === "number" ? v.kmFinal.toLocaleString() : v.kmFinal}</span>,
-          <StatusBadge estado={v.estado} />,
-          <div className="flex gap-1">
-            <Btn variant="ghost" size="sm"><Eye className="w-3.5 h-3.5" /></Btn>
-            <Btn variant="ghost" size="sm"><BookOpen className="w-3.5 h-3.5" /></Btn>
-            {v.estado === "En curso" && <Btn variant="secondary" size="sm">Finalizar</Btn>}
-          </div>
-        ])}
-      />
-    </div>
-  );
-}
-
-// ─── Módulo Combustible ───────────────────────────────────────────────────────
-
-function ModuloCombustible() {
-  const presupuesto = { asignado: 60000, usado: 11760, disponible: 48240 };
-  const pct = Math.round((presupuesto.usado / presupuesto.asignado) * 100);
-
-  return (
-    <div>
-      <PageHeader
-        title="Combustible"
-        sub="Solicitudes, cargas y presupuesto"
-        actions={<Btn variant="primary" size="sm"><Plus className="w-3.5 h-3.5" /> Solicitar combustible</Btn>}
-      />
-
-      {/* Presupuesto */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-        <div className="bg-card border border-border rounded-xl p-4">
-          <p className="text-xs text-muted-foreground uppercase tracking-wide font-medium">Presupuesto asignado</p>
-          <p className="text-2xl font-bold mt-1" style={{ fontFamily: "var(--font-family-display)" }}>${presupuesto.asignado.toLocaleString()}</p>
-          <p className="text-xs text-muted-foreground">Mayo 2026</p>
-        </div>
-        <div className="bg-card border border-border rounded-xl p-4">
-          <p className="text-xs text-muted-foreground uppercase tracking-wide font-medium">Monto utilizado</p>
-          <p className="text-2xl font-bold mt-1 text-amber-600" style={{ fontFamily: "var(--font-family-display)" }}>${presupuesto.usado.toLocaleString()}</p>
-          <div className="mt-2 h-2 rounded-full bg-muted overflow-hidden">
-            <div className="h-full rounded-full bg-amber-400 transition-all" style={{ width: `${pct}%` }} />
-          </div>
-          <p className="text-xs text-muted-foreground mt-1">{pct}% del presupuesto</p>
-        </div>
-        <div className="bg-card border border-border rounded-xl p-4">
-          <p className="text-xs text-muted-foreground uppercase tracking-wide font-medium">Disponible</p>
-          <p className="text-2xl font-bold mt-1 text-emerald-600" style={{ fontFamily: "var(--font-family-display)" }}>${presupuesto.disponible.toLocaleString()}</p>
-          <p className="text-xs text-muted-foreground">{100 - pct}% restante</p>
-        </div>
-      </div>
-
-      {/* Gráfico consumo */}
-      <div className="bg-card border border-border rounded-xl p-4 mb-6">
-        <h3 className="font-semibold text-sm mb-4">Consumo mensual (litros)</h3>
-        <ResponsiveContainer width="100%" height={180}>
-          <BarChart data={dataConsumo} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.06)" />
-            <XAxis dataKey="mes" tick={{ fontSize: 12 }} />
-            <YAxis tick={{ fontSize: 12 }} />
-            <Tooltip formatter={(v) => [`${v} L`, "Litros"]} />
-            <Bar dataKey="litros" fill="#1b4f91" radius={[4, 4, 0, 0]} />
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
-
-      {/* Tabla cargas */}
-      <div className="bg-card border border-border rounded-xl p-4">
-        <h3 className="font-semibold text-sm mb-3">Registro de cargas de combustible</h3>
-        <DataTable
-          columns={["Vehículo", "Placas", "Litros", "Costo total", "Fecha", "Kilometraje", "Chofer", "Observaciones"]}
-          rows={cargas.map((c) => [
-            c.vehiculo,
-            <span className="font-mono text-xs text-primary font-semibold">{c.placas}</span>,
-            <span className="font-mono text-xs">{c.litros} L</span>,
-            <span className="font-mono text-xs font-semibold">${c.costo.toLocaleString()}</span>,
-            <span className="font-mono text-xs">{c.fecha}</span>,
-            <span className="font-mono text-xs">{c.km.toLocaleString()} km</span>,
-            c.chofer,
-            <span className="text-xs text-muted-foreground">{c.observaciones}</span>
-          ])}
-        />
-      </div>
-    </div>
-  );
-}
-
-// ─── Módulo Bitácora ──────────────────────────────────────────────────────────
-
-function ModuloBitacora() {
-  return (
-    <div>
-      <PageHeader
-        title="Bitácora Vehicular"
-        sub="Registro de entrega y recepción de unidades"
-        actions={<Btn variant="primary" size="sm"><Plus className="w-3.5 h-3.5" /> Nuevo registro</Btn>}
-      />
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {/* Formulario */}
-        <div className="bg-card border border-border rounded-xl p-5">
-          <h3 className="font-semibold text-sm mb-4 flex items-center gap-2"><BookOpen className="w-4 h-4 text-primary" /> Registro de bitácora</h3>
-          <div className="flex flex-col gap-4">
-            <div>
-              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide block mb-1">Tipo de registro</label>
-              <div className="flex gap-2">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input type="radio" name="tipo" defaultChecked className="accent-primary" /> <span className="text-sm">Entrega</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input type="radio" name="tipo" className="accent-primary" /> <span className="text-sm">Recepción</span>
-                </label>
-              </div>
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide block mb-1">Vehículo</label>
-              <Select className="w-full">{vehiculos.map(v => <option key={v.id}>{v.marca} {v.modelo} — {v.placas}</option>)}</Select>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide block mb-1">Kilometraje</label>
-                <Input placeholder="Ej. 48,200" className="w-full" />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide block mb-1">Nivel combustible</label>
-                <Select className="w-full"><option>100%</option><option>75%</option><option>50%</option><option>25%</option><option>Reserva</option></Select>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide block mb-1">Estado de limpieza</label>
-                <Select className="w-full"><option>Limpio</option><option>Sucio exterior</option><option>Sucio interior</option><option>Sucio general</option></Select>
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide block mb-1">Condición física</label>
-                <Select className="w-full"><option>Excelente</option><option>Buena</option><option>Regular</option><option>Con daños</option></Select>
-              </div>
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide block mb-1">Observaciones</label>
-              <textarea className="w-full text-sm border border-border rounded-lg px-3 py-2 bg-input-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring resize-none" rows={3} placeholder="Novedades, daños visibles, observaciones..." />
-            </div>
-            <Btn variant="primary">Guardar registro</Btn>
-          </div>
-        </div>
-
-        {/* Carga de evidencias */}
-        <div className="bg-card border border-border rounded-xl p-5">
-          <h3 className="font-semibold text-sm mb-4 flex items-center gap-2"><Camera className="w-4 h-4 text-primary" /> Evidencias fotográficas</h3>
-          <div className="grid grid-cols-2 gap-3">
-            {["Frente", "Lateral derecho", "Lateral izquierdo", "Trasera", "Interior", "Tablero", "Nivel de combustible", "Daños visibles"].map((zona) => (
-              <div key={zona} className="border-2 border-dashed border-border rounded-lg p-3 flex flex-col items-center gap-2 cursor-pointer hover:border-primary hover:bg-primary/5 transition-colors">
-                <Upload className="w-5 h-5 text-muted-foreground" />
-                <p className="text-xs text-muted-foreground text-center font-medium">{zona}</p>
-              </div>
-            ))}
-          </div>
-          <Btn variant="secondary" className="w-full mt-4 justify-center"><Upload className="w-3.5 h-3.5" /> Subir todas las fotos</Btn>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ─── Módulo Fallas (Kanban) ───────────────────────────────────────────────────
-
-function ModuloFallas() {
-  const columnas = ["Pendiente", "En proceso", "Atendido", "Cerrado"];
-  const urgenciaCfg: Record<string, string> = {
-    Alta: "text-red-700 bg-red-50",
-    Media: "text-amber-700 bg-amber-50",
-    Baja: "text-blue-700 bg-blue-50",
-  };
-
-  return (
-    <div>
-      <PageHeader
-        title="Reporte de Fallas"
-        sub="Tablero de gestión por estados"
-        actions={<Btn variant="primary" size="sm"><Plus className="w-3.5 h-3.5" /> Reportar falla</Btn>}
-      />
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        {columnas.map((col) => (
-          <div key={col} className="bg-muted/50 rounded-xl p-3">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-semibold">{col}</h3>
-              <span className="bg-border text-foreground text-xs font-bold rounded-full w-5 h-5 flex items-center justify-center">
-                {fallas.filter(f => f.estado === col).length}
-              </span>
-            </div>
-            <div className="flex flex-col gap-2">
-              {fallas.filter(f => f.estado === col).map((f) => (
-                <div key={f.id} className="bg-card border border-border rounded-lg p-3 hover:shadow-sm transition-shadow cursor-pointer">
-                  <div className="flex items-start justify-between gap-2 mb-2">
-                    <p className="text-xs font-semibold leading-tight">{f.titulo}</p>
-                    <span className={`text-xs font-medium px-1.5 py-0.5 rounded-full flex-shrink-0 ${urgenciaCfg[f.urgencia]}`}>{f.urgencia}</span>
-                  </div>
-                  <p className="text-xs text-muted-foreground mb-2">{f.vehiculo}</p>
-                  <p className="text-xs text-muted-foreground">{f.descripcion}</p>
-                  <div className="flex items-center justify-between mt-2 pt-2 border-t border-border">
-                    <span className="text-xs text-muted-foreground">{f.fecha}</span>
-                    <Btn variant="ghost" size="sm"><Eye className="w-3 h-3" /></Btn>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-// ─── Módulo Mantenimiento ─────────────────────────────────────────────────────
-
-function MaintenanceAlert({ v }: { v: typeof mantenimientos[0] }) {
-  const pendiente = v.estado === "Programado";
-  return (
-    <div className={`border rounded-xl p-3 flex items-start gap-3 ${pendiente ? "border-amber-200 bg-amber-50" : "border-border bg-card"}`}>
-      <Wrench className={`w-4 h-4 mt-0.5 flex-shrink-0 ${pendiente ? "text-amber-600" : "text-muted-foreground"}`} />
-      <div className="min-w-0 flex-1">
-        <p className="text-xs font-semibold truncate">{v.vehiculo}</p>
-        <p className="text-xs text-muted-foreground">{v.descripcion}</p>
-        <p className="text-xs mt-1"><span className="font-medium">Fecha:</span> {v.fecha} · <span className="font-medium">Costo:</span> ${v.costo.toLocaleString()}</p>
-      </div>
-      <StatusBadge estado={v.estado} />
-    </div>
-  );
-}
-
-function ModuloMantenimiento() {
-  return (
-    <div>
-      <PageHeader
-        title="Mantenimiento"
-        sub="Preventivo y correctivo"
-        actions={<Btn variant="primary" size="sm"><Plus className="w-3.5 h-3.5" /> Registrar mantenimiento</Btn>}
-      />
-
-      {/* Alertas de mantenimiento */}
-      <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-6">
-        <h3 className="text-sm font-semibold text-amber-800 mb-3 flex items-center gap-2"><AlertTriangle className="w-4 h-4" /> Alertas de mantenimiento próximo</h3>
-        <div className="flex flex-col gap-2">
-          {mantenimientos.filter(m => m.estado === "Programado" || m.estado === "En proceso").map(m => (
-            <MaintenanceAlert key={m.id} v={m} />
-          ))}
-        </div>
-      </div>
-
-      <DataTable
-        columns={["Vehículo", "Tipo", "Descripción", "Km servicio", "Fecha", "Prox. fecha", "Prox. km", "Costo", "Estado"]}
-        rows={mantenimientos.map((m) => [
-          m.vehiculo,
-          <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${m.tipo === "Preventivo" ? "bg-blue-50 text-blue-700" : "bg-red-50 text-red-700"}`}>{m.tipo}</span>,
-          m.descripcion,
-          <span className="font-mono text-xs">{m.kmServicio.toLocaleString()} km</span>,
-          m.fecha,
-          m.proximaFecha,
-          <span className="font-mono text-xs">{m.proximoKm.toLocaleString()} km</span>,
-          <span className="font-mono text-xs font-semibold">${m.costo.toLocaleString()}</span>,
-          <StatusBadge estado={m.estado} />
-        ])}
-      />
-    </div>
-  );
-}
-
-// ─── Módulo Usuarios ──────────────────────────────────────────────────────────
-
-function ModuloUsuarios() {
-  const rolCfg: Record<Rol, string> = {
-    Administrador: "bg-purple-50 text-purple-700",
-    Chofer: "bg-blue-50 text-blue-700",
-    Solicitante: "bg-teal-50 text-teal-700",
-  };
-
-  return (
-    <div>
-      <PageHeader
-        title="Usuarios y Roles"
-        sub="Gestión de accesos al sistema"
-        actions={<Btn variant="primary" size="sm"><Plus className="w-3.5 h-3.5" /> Agregar usuario</Btn>}
-      />
-
-      <FilterBar>
-        <Select><option>Todos los roles</option><option>Administrador</option><option>Chofer</option><option>Solicitante</option></Select>
-        <Select><option>Todos los estados</option><option>Activo</option><option>Inactivo</option></Select>
-        <Input placeholder="Buscar por nombre o correo..." className="flex-1 min-w-40" />
-      </FilterBar>
-
-      <DataTable
-        columns={["Usuario", "Correo", "Teléfono", "Departamento", "Rol", "Estado", "Acciones"]}
-        rows={usuarios.map((u) => [
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary text-xs font-bold">
-              {u.nombre.split(" ").map(n => n[0]).slice(0, 2).join("")}
-            </div>
-            <span className="font-medium text-sm">{u.nombre}</span>
-          </div>,
-          <span className="text-xs text-muted-foreground">{u.correo}</span>,
-          <span className="font-mono text-xs">{u.telefono}</span>,
-          u.departamento,
-          <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${rolCfg[u.rol]}`}>{u.rol}</span>,
-          <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${u.estado === "Activo" ? "bg-emerald-50 text-emerald-700" : "bg-gray-100 text-gray-500"}`}>{u.estado}</span>,
-          <div className="flex gap-1">
-            <Btn variant="ghost" size="sm"><Eye className="w-3.5 h-3.5" /></Btn>
-            <Btn variant="ghost" size="sm"><Edit2 className="w-3.5 h-3.5" /></Btn>
-            <Btn variant="ghost" size="sm"><Shield className="w-3.5 h-3.5 text-purple-500" /></Btn>
-          </div>
-        ])}
-      />
-
-      {/* Permisos del calendario */}
-      <div className="mt-6 bg-card border border-border rounded-xl p-5">
-        <h3 className="font-semibold text-sm mb-4 flex items-center gap-2"><Shield className="w-4 h-4 text-primary" /> Permisos de calendario por rol</h3>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border">
-                <th className="text-left py-2 pr-4 text-xs text-muted-foreground uppercase tracking-wide font-semibold">Acción</th>
-                {(["Administrador","Chofer","Solicitante"] as Rol[]).map(r => (
-                  <th key={r} className="py-2 px-4 text-xs text-muted-foreground uppercase tracking-wide font-semibold">{r}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {[
-                { accion: "Visualizar eventos", admin: true, chofer: true, solicitante: true },
-                { accion: "Crear eventos", admin: true, chofer: false, solicitante: false },
-                { accion: "Modificar eventos", admin: true, chofer: false, solicitante: false },
-                { accion: "Cancelar eventos", admin: true, chofer: false, solicitante: false },
-                { accion: "Aprobar eventos", admin: true, chofer: false, solicitante: false },
-                { accion: "Bloquear unidades", admin: true, chofer: false, solicitante: false },
-              ].map((row) => (
-                <tr key={row.accion} className="border-b border-border last:border-0">
-                  <td className="py-2.5 pr-4 text-sm font-medium">{row.accion}</td>
-                  {[row.admin, row.chofer, row.solicitante].map((v, i) => (
-                    <td key={i} className="py-2.5 px-4 text-center">
-                      {v ? <CheckCircle className="w-4 h-4 text-emerald-500 mx-auto" /> : <XCircle className="w-4 h-4 text-red-300 mx-auto" />}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ─── Módulo Reportes ──────────────────────────────────────────────────────────
-
-function ModuloReportes() {
-  return (
-    <div>
-      <PageHeader
-        title="Reportes Administrativos"
-        sub="Análisis de operación de flota — Mayo 2026"
-        actions={
-          <div className="flex gap-2">
-            <Btn variant="secondary" size="sm"><Download className="w-3.5 h-3.5" /> Exportar PDF</Btn>
-            <Btn variant="secondary" size="sm"><Download className="w-3.5 h-3.5" /> Exportar Excel</Btn>
-          </div>
-        }
-      />
-
-      <FilterBar>
-        <Select><option>Mayo 2026</option><option>Abril 2026</option><option>Marzo 2026</option></Select>
-        <Select><option>Todos los vehículos</option>{vehiculos.map(v => <option key={v.id}>{v.placas}</option>)}</Select>
-        <Select><option>Todos los tipos</option><option>Uso de vehículos</option><option>Combustible</option><option>Mantenimiento</option></Select>
-        <Btn variant="primary" size="sm"><Filter className="w-3.5 h-3.5" /> Aplicar</Btn>
-      </FilterBar>
-
-      {/* KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <DashboardCard label="Total salidas" value={61} sub="En el período" icon={Navigation} color="bg-blue-100 text-blue-700" />
-        <DashboardCard label="Km recorridos" value="12,480" sub="Total flota" icon={Gauge} color="bg-teal-100 text-teal-700" />
-        <DashboardCard label="Consumo total" value="1,640 L" sub="Combustible" icon={Fuel} color="bg-amber-100 text-amber-700" />
-        <DashboardCard label="Costo total" value="$34,440" sub="Combustible" icon={TrendingUp} color="bg-purple-100 text-purple-700" />
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-5">
-        {/* Uso por vehículo */}
-        <div className="bg-card border border-border rounded-xl p-4">
-          <h3 className="font-semibold text-sm mb-4 flex items-center gap-2"><Activity className="w-4 h-4 text-primary" /> Salidas por vehículo</h3>
-          <ResponsiveContainer width="100%" height={200}>
-            <BarChart data={dataUsoVehiculos} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.06)" />
-              <XAxis dataKey="vehiculo" tick={{ fontSize: 11 }} />
-              <YAxis tick={{ fontSize: 11 }} />
-              <Tooltip />
-              <Bar dataKey="salidas" fill="#1b4f91" radius={[4, 4, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-
-        {/* Distribución por depto */}
-        <div className="bg-card border border-border rounded-xl p-4">
-          <h3 className="font-semibold text-sm mb-4 flex items-center gap-2"><Package className="w-4 h-4 text-primary" /> Salidas por departamento</h3>
-          <ResponsiveContainer width="100%" height={200}>
-            <PieChart>
-              <Pie data={dataPorDepto} cx="50%" cy="50%" innerRadius={55} outerRadius={85} dataKey="value" label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`} labelLine={false} fontSize={10}>
-                {dataPorDepto.map((_, i) => <Cell key={i} fill={COLORES_PIE[i % COLORES_PIE.length]} />)}
-              </Pie>
-              <Tooltip />
-            </PieChart>
-          </ResponsiveContainer>
-        </div>
-
-        {/* Consumo mensual */}
-        <div className="bg-card border border-border rounded-xl p-4">
-          <h3 className="font-semibold text-sm mb-4 flex items-center gap-2"><Fuel className="w-4 h-4 text-amber-500" /> Consumo de combustible (litros/mes)</h3>
-          <ResponsiveContainer width="100%" height={200}>
-            <LineChart data={dataConsumo} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.06)" />
-              <XAxis dataKey="mes" tick={{ fontSize: 11 }} />
-              <YAxis tick={{ fontSize: 11 }} />
-              <Tooltip />
-              <Line type="monotone" dataKey="litros" stroke="#ea580c" strokeWidth={2} dot={{ r: 4, fill: "#ea580c" }} />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-
-        {/* Costo mensual */}
-        <div className="bg-card border border-border rounded-xl p-4">
-          <h3 className="font-semibold text-sm mb-4 flex items-center gap-2"><DollarSign className="w-4 h-4 text-emerald-600" /> Costo de combustible ($ MXN)</h3>
-          <ResponsiveContainer width="100%" height={200}>
-            <BarChart data={dataConsumo} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.06)" />
-              <XAxis dataKey="mes" tick={{ fontSize: 11 }} />
-              <YAxis tick={{ fontSize: 11 }} />
-              <Tooltip formatter={(v) => [`$${Number(v).toLocaleString()}`, "Costo"]} />
-              <Bar dataKey="costo" fill="#16a34a" radius={[4, 4, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ─── Módulo Presupuesto ───────────────────────────────────────────────────────
-
-function ModuloPresupuesto() {
-  const partidas = [
-    { concepto: "Combustible", asignado: 60000, gastado: 11760 },
-    { concepto: "Mantenimiento preventivo", asignado: 25000, gastado: 7500 },
-    { concepto: "Mantenimiento correctivo", asignado: 15000, gastado: 4200 },
-    { concepto: "Servicios externos", asignado: 10000, gastado: 1850 },
-  ];
-  return (
-    <div>
-      <PageHeader title="Presupuesto" sub="Control de gasto operativo vehicular — 2026" />
-      <div className="grid grid-cols-1 gap-4">
-        {partidas.map((p) => {
-          const pct = Math.round((p.gastado / p.asignado) * 100);
-          const color = pct > 80 ? "bg-red-500" : pct > 60 ? "bg-amber-400" : "bg-emerald-500";
-          return (
-            <div key={p.concepto} className="bg-card border border-border rounded-xl p-4">
-              <div className="flex items-center justify-between mb-2">
-                <p className="font-semibold text-sm">{p.concepto}</p>
-                <span className="font-mono text-xs text-muted-foreground">{pct}% utilizado</span>
-              </div>
-              <div className="h-2.5 rounded-full bg-muted overflow-hidden mb-2">
-                <div className={`h-full rounded-full ${color}`} style={{ width: `${pct}%` }} />
-              </div>
-              <div className="flex justify-between text-xs text-muted-foreground">
-                <span>Gastado: <span className="font-semibold font-mono text-foreground">${p.gastado.toLocaleString()}</span></span>
-                <span>Disponible: <span className="font-semibold font-mono text-emerald-700">${(p.asignado - p.gastado).toLocaleString()}</span></span>
-                <span>Asignado: <span className="font-semibold font-mono text-foreground">${p.asignado.toLocaleString()}</span></span>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-// ─── Módulo Configuración ─────────────────────────────────────────────────────
-
-function ModuloConfiguracion() {
-  return (
-    <div>
-      <PageHeader title="Configuración del sistema" sub="Parámetros generales y preferencias" />
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="bg-card border border-border rounded-xl p-5">
-          <h3 className="font-semibold text-sm mb-4">Información institucional</h3>
-          <div className="flex flex-col gap-3">
-            {[
-              { label: "Nombre del sistema", val: "Sistema de Gestión de Flota Vehicular" },
-              { label: "Institución", val: "Tecnológico Superior de Jalisco" },
-              { label: "Unidad", val: "El Grullo, Jalisco" },
-              { label: "Correo de soporte", val: "soporte@tsjalisco.edu.mx" },
-            ].map((f) => (
-              <div key={f.label}>
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide block mb-1">{f.label}</label>
-                <Input placeholder={f.val} className="w-full" />
-              </div>
-            ))}
-            <Btn variant="primary" className="self-start">Guardar cambios</Btn>
-          </div>
-        </div>
-        <div className="bg-card border border-border rounded-xl p-5">
-          <h3 className="font-semibold text-sm mb-4">Alertas automáticas</h3>
-          <div className="flex flex-col gap-3">
-            {[
-              "Alerta de mantenimiento por kilometraje",
-              "Alerta de mantenimiento por fecha",
-              "Notificación de solicitud pendiente",
-              "Alerta de combustible bajo (&lt;25%)",
-              "Aviso de vehículo fuera de servicio",
-            ].map((a) => (
-              <label key={a} className="flex items-center gap-3 cursor-pointer group">
-                <input type="checkbox" defaultChecked className="accent-primary w-4 h-4" />
-                <span className="text-sm" dangerouslySetInnerHTML={{ __html: a }} />
-              </label>
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ─── Sidebar ──────────────────────────────────────────────────────────────────
-
-const navItems: { id: Modulo; label: string; icon: React.ElementType }[] = [
-  { id: "dashboard",     label: "Dashboard",     icon: LayoutDashboard },
-  { id: "agenda",        label: "Agenda",         icon: CalendarDays },
-  { id: "vehiculos",     label: "Vehículos",      icon: Truck },
-  { id: "solicitudes",   label: "Solicitudes",    icon: ClipboardList },
-  { id: "viajes",        label: "Viajes / Salidas", icon: Navigation },
-  { id: "combustible",   label: "Combustible",    icon: Fuel },
-  { id: "bitacora",      label: "Bitácora",       icon: BookOpen },
-  { id: "fallas",        label: "Fallas",         icon: AlertTriangle },
-  { id: "mantenimiento", label: "Mantenimiento",  icon: Wrench },
-  { id: "presupuesto",   label: "Presupuesto",    icon: DollarSign },
-  { id: "reportes",      label: "Reportes",       icon: BarChart2 },
-  { id: "usuarios",      label: "Usuarios",       icon: Users },
-  { id: "configuracion", label: "Configuración",  icon: Settings },
-];
-
-function Sidebar({ modulo, setModulo, collapsed, setCollapsed, mobileOpen, setMobileOpen }: {
-  modulo: Modulo; setModulo: (m: Modulo) => void;
-  collapsed: boolean; setCollapsed: (v: boolean) => void;
-  mobileOpen: boolean; setMobileOpen: (v: boolean) => void;
+function Modal({
+  title,
+  children,
+  onClose,
+}: {
+  title: string;
+  children: React.ReactNode;
+  onClose: () => void;
 }) {
   return (
-    <>
-      {/* Mobile overlay */}
-      {mobileOpen && (
-        <div className="fixed inset-0 bg-black/40 z-30 lg:hidden" onClick={() => setMobileOpen(false)} />
-      )}
-
-      <aside
-        style={{ fontFamily: "var(--font-family-body)", background: "var(--sidebar)", color: "var(--sidebar-foreground)" }}
-        className={`
-          fixed top-0 left-0 h-screen z-40 flex flex-col transition-all duration-300
-          ${collapsed ? "w-16" : "w-60"}
-          ${mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}
-        `}
-      >
-        {/* Logo */}
-        <div className="flex items-center gap-3 px-4 py-4 border-b" style={{ borderColor: "var(--sidebar-border)" }}>
-          <div className="flex-shrink-0 w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center">
-            <Car className="w-5 h-5 text-white" />
-          </div>
-          {!collapsed && (
-            <div className="min-w-0">
-              <p className="text-xs font-bold leading-tight text-white truncate" style={{ fontFamily: "var(--font-family-display)" }}>TSJ Flota</p>
-              <p className="text-[10px] opacity-60 truncate">Unidad El Grullo</p>
-            </div>
-          )}
-          <button
-            className="hidden lg:flex ml-auto items-center justify-center w-6 h-6 rounded hover:bg-white/10 text-white/60 hover:text-white transition-colors"
-            onClick={() => setCollapsed(!collapsed)}
-          >
-            {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
-          </button>
-          <button className="lg:hidden ml-auto text-white/60 hover:text-white" onClick={() => setMobileOpen(false)}>
-            <X className="w-5 h-5" />
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4">
+      <div className="max-h-[88vh] w-full max-w-2xl overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
+        <div className="flex items-center justify-between border-b border-border bg-muted/40 px-5 py-4">
+          <h2 className="text-lg font-bold">{title}</h2>
+          <button className="rounded-lg p-2 text-muted-foreground transition hover:bg-muted hover:text-foreground" onClick={onClose}>
+            <XCircle className="h-5 w-5" />
           </button>
         </div>
+        <div className="max-h-[72vh] overflow-y-auto p-5">{children}</div>
+      </div>
+    </div>
+  );
+}
 
-        {/* Nav */}
-        <nav className="flex-1 overflow-y-auto py-3 px-2 flex flex-col gap-0.5">
-          {navItems.map(({ id, label, icon: Icon }) => {
-            const active = modulo === id;
+function PageHeader({
+  title,
+  sub,
+  actions,
+}: {
+  title: string;
+  sub?: string;
+  actions?: React.ReactNode;
+}) {
+  return (
+    <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div>
+        <h1 className="text-xl font-bold" style={{ fontFamily: "var(--font-family-display)" }}>
+          {title}
+        </h1>
+        {sub ? <p className="text-sm text-muted-foreground">{sub}</p> : null}
+      </div>
+      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+    </div>
+  );
+}
+
+function PublicCalendar({
+  db,
+  selectedDate,
+  onPick,
+  onLogin,
+}: {
+  db: SistemaVehicularDB;
+  selectedDate: string;
+  onPick: (date: string) => void;
+  onLogin: () => void;
+}) {
+  const monthAnchor = useMemo(() => new Date(`${selectedDate || "2026-05-22"}T12:00`), [selectedDate]);
+  const calendarDays = useMemo(() => {
+    const year = monthAnchor.getFullYear();
+    const month = monthAnchor.getMonth();
+    const firstDay = new Date(year, month, 1);
+    const start = new Date(firstDay);
+    const mondayOffset = (firstDay.getDay() + 6) % 7;
+    start.setDate(firstDay.getDate() - mondayOffset);
+
+    return Array.from({ length: 42 }, (_, index) => {
+      const date = new Date(start);
+      date.setDate(start.getDate() + index);
+      return {
+        iso: date.toISOString().slice(0, 10),
+        day: date.getDate(),
+        inMonth: date.getMonth() === month,
+        isToday: date.toISOString().slice(0, 10) === "2026-05-21",
+      };
+    });
+  }, [monthAnchor]);
+
+  const monthLabel = monthAnchor.toLocaleDateString("es-MX", { month: "long", year: "numeric" });
+  const weekdayLabels = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+  const eventTypeLegend = [
+    { label: "Apartado", color: "#2563eb" },
+    { label: "Salida aprobada", color: "#16a34a" },
+    { label: "Mantenimiento", color: "#ea580c" },
+    { label: "Bloqueo", color: "#dc2626" },
+    { label: "Institucional", color: "#7c3aed" },
+  ];
+
+  const eventsByDate = useMemo(() => {
+    return db.calendario_agenda.reduce<Record<string, EventoCalendario[]>>((acc, event) => {
+      if (event.estado_evento !== "activo") return acc;
+      const key = dateOnly(event.fecha_inicio);
+      acc[key] = [...(acc[key] ?? []), event];
+      return acc;
+    }, {});
+  }, []);
+
+  const eventsForDay = (date: string) => eventsByDate[date] ?? [];
+  const selectedEvents = eventsForDay(selectedDate);
+
+  return (
+    <div className="min-h-screen bg-background">
+      <header className="border-b border-border bg-card px-5 py-4">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <TSJLogo compact />
+            <div>
+              <p className="text-sm font-bold">TSJ Flota</p>
+              <p className="text-xs text-muted-foreground">Calendario general de viajes</p>
+            </div>
+          </div>
+          <Button onClick={onLogin}>
+            <User className="h-4 w-4" /> Iniciar sesión
+          </Button>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-7xl px-5 py-6">
+        <PageHeader
+          title="Agenda general de viajes"
+          sub="Consulta ocupación, mantenimientos y bloqueos antes de iniciar sesión."
+        />
+
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_340px]">
+          <Card className="overflow-hidden p-0">
+            <div className="flex flex-col gap-3 border-b border-border bg-card px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-xs font-semibold uppercase text-muted-foreground">Calendario público</p>
+                <h2 className="text-2xl font-bold capitalize" style={{ fontFamily: "var(--font-family-display)" }}>
+                  {monthLabel}
+                </h2>
+              </div>
+              <div className="flex flex-wrap gap-3">
+                {eventTypeLegend.map((item) => (
+                  <span key={item.label} className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+                    <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: item.color }} />
+                    {item.label}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-7 border-b border-border bg-muted/40">
+              {weekdayLabels.map((day) => (
+                <div key={day} className="px-2 py-3 text-center text-xs font-bold uppercase text-muted-foreground">
+                  {day}
+                </div>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-7">
+              {calendarDays.map((day) => {
+                const events = eventsForDay(day.iso);
+                const active = selectedDate === day.iso;
+                return (
+                  <button
+                    key={day.iso}
+                    onClick={() => onPick(day.iso)}
+                    className={`min-h-28 border-b border-r border-border p-2 text-left transition last:border-r-0 sm:min-h-36 ${
+                      active ? "bg-accent ring-2 ring-inset ring-primary" : day.inMonth ? "bg-card hover:bg-accent/50" : "bg-muted/30 text-muted-foreground"
+                    }`}
+                  >
+                    <div className="mb-2 flex items-center justify-between gap-1">
+                      <span
+                        className={`flex h-7 w-7 items-center justify-center rounded-full text-sm font-bold ${
+                          day.isToday ? "bg-primary text-primary-foreground" : active ? "text-primary" : ""
+                        }`}
+                      >
+                        {day.day}
+                      </span>
+                      {events.length > 0 ? <span className="text-[10px] font-bold text-muted-foreground">{events.length}</span> : null}
+                    </div>
+                    <div className="space-y-1">
+                      {events.slice(0, 2).map((event) => (
+                        <div
+                          key={event.id_evento_calendario}
+                          className="truncate rounded-md px-2 py-1 text-[11px] font-semibold text-white"
+                          style={{ backgroundColor: event.color_evento }}
+                          title={event.titulo}
+                        >
+                          {event.titulo}
+                        </div>
+                      ))}
+                      {events.length > 2 ? <p className="px-1 text-[11px] font-semibold text-muted-foreground">+{events.length - 2} más</p> : null}
+                      {events.length === 0 && day.inMonth ? <p className="hidden rounded-md bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-700 sm:block">Libre</p> : null}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </Card>
+
+          <Card className="h-fit lg:sticky lg:top-20">
+            <p className="text-xs font-semibold uppercase text-muted-foreground">Fecha seleccionada</p>
+            <h2 className="mb-1 text-lg font-bold">
+              {new Date(`${selectedDate}T12:00`).toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long" })}
+            </h2>
+            <p className="mb-4 text-sm text-muted-foreground">Elige esta fecha y continúa para identificar tu rol.</p>
+            <div className="space-y-3">
+              {selectedEvents.map((event) => (
+                <div key={event.id_evento_calendario} className="rounded-lg border border-border p-3">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <p className="text-sm font-bold">{event.titulo}</p>
+                    <span className="rounded-full px-2 py-1 text-xs font-semibold text-white" style={{ backgroundColor: event.color_evento }}>
+                      {event.tipo_evento}
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">{vehicleName(db, event.id_vehiculo)}</p>
+                  <p className="text-xs text-muted-foreground">{formatDateTime(event.fecha_inicio)} - {formatDateTime(event.fecha_fin)}</p>
+                </div>
+              ))}
+              {selectedEvents.length === 0 ? (
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+                  <p className="font-bold">Día disponible</p>
+                  <p>Sin viajes registrados en la agenda pública.</p>
+                </div>
+              ) : null}
+            </div>
+            <div className="mt-5">
+              <Button onClick={onLogin}>Continuar con esta fecha</Button>
+            </div>
+          </Card>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function LoginView({
+  db,
+  selectedDate,
+  onLogin,
+  onBack,
+}: {
+  db: SistemaVehicularDB;
+  selectedDate: string;
+  onLogin: (user: Usuario) => void;
+  onBack: () => void;
+}) {
+  const [correo, setCorreo] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+
+  const submitLogin = (event: FormEvent) => {
+    event.preventDefault();
+    const user = db.usuarios.find((item) => item.correo.toLowerCase() === correo.trim().toLowerCase() && item.estado === "activo");
+
+    if (!user || password !== PASSWORD) {
+      setError("Correo o contraseña incorrectos.");
+      return;
+    }
+
+    setError("");
+    onLogin(user);
+  };
+
+  return (
+    <div className="grid min-h-screen bg-background lg:grid-cols-[1fr_520px]">
+      <section className="relative hidden overflow-hidden bg-[#382d85] p-10 text-white lg:flex lg:flex-col lg:justify-between">
+        <div className="absolute inset-0 opacity-10">
+          <div className="absolute left-12 top-20 h-44 w-44 rounded-full border border-white" />
+          <div className="absolute bottom-20 right-16 h-64 w-64 rounded-full border border-white" />
+          <div className="absolute left-1/3 top-1/2 h-28 w-28 rounded-full border border-white" />
+        </div>
+        <div className="relative">
+          <TSJLogo inverse />
+        </div>
+        <div className="relative max-w-xl">
+          <p className="mb-3 text-sm font-semibold uppercase tracking-wide text-white/70">Sistema de gestión vehicular</p>
+          <h1 className="mb-4 text-4xl font-bold leading-tight" style={{ fontFamily: "var(--font-family-display)" }}>
+            Acceso institucional para administrar viajes, solicitudes y unidades.
+          </h1>
+          <p className="text-base text-white/75">
+            La fecha seleccionada desde la agenda pública se conserva al iniciar sesión.
+          </p>
+        </div>
+        <p className="relative text-xs text-white/60">Tecnológico Superior de Jalisco · Unidad El Grullo</p>
+      </section>
+
+      <section className="flex items-center justify-center p-5">
+        <Card className="w-full max-w-md border-0 shadow-xl">
+          <div className="mb-6 flex flex-col items-center text-center">
+            <TSJLogo />
+            <div className="mt-5 flex h-11 w-11 items-center justify-center rounded-lg bg-secondary text-primary">
+              <ShieldCheck className="h-5 w-5" />
+            </div>
+            <h1 className="mt-3 text-2xl font-bold">Iniciar sesión</h1>
+            <p className="text-sm text-muted-foreground">Ingresa con tu cuenta registrada para continuar.</p>
+          </div>
+
+          <div className="mb-5 rounded-lg bg-accent px-4 py-3 text-sm text-accent-foreground">
+            Fecha de viaje elegida: <span className="font-bold">{selectedDate}</span>
+          </div>
+
+          <form className="space-y-4" onSubmit={submitLogin}>
+            <Field label="Correo">
+              <TextInput
+                autoComplete="username"
+                placeholder="usuario@123"
+                value={correo}
+                onChange={(event) => setCorreo(event.target.value)}
+              />
+            </Field>
+            <Field label="Contraseña">
+              <TextInput
+                autoComplete="current-password"
+                type="password"
+                placeholder="••••••••"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+            </Field>
+            {error ? <p className="rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">{error}</p> : null}
+            <Button type="submit">Entrar al sistema</Button>
+          </form>
+
+          <div className="mt-5 flex justify-center">
+            <Button variant="ghost" onClick={onBack}>Volver al calendario</Button>
+          </div>
+        </Card>
+      </section>
+    </div>
+  );
+}
+
+function AppShell({
+  db,
+  setDB,
+  user,
+  selectedDate,
+  setSelectedDate,
+  onLogout,
+}: {
+  db: SistemaVehicularDB;
+  setDB: (db: SistemaVehicularDB) => void;
+  user: Usuario;
+  selectedDate: string;
+  setSelectedDate: (date: string) => void;
+  onLogout: () => void;
+}) {
+  const role = roleFor(db, user);
+  const initialView: VistaApp = role === "Solicitante" ? "solicitudes" : role === "Chofer" ? "salidas" : "dashboard";
+  const [view, setView] = useState<VistaApp>(initialView);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [showNotifications, setShowNotifications] = useState(false);
+  const views = roleViews[role];
+  const roleNotifications = db.notificaciones
+    .filter((notification) => role === "Administrador" ? notification.id_usuario === user.id_usuario || notification.id_usuario === 1 : notification.id_usuario === user.id_usuario)
+    .sort((a, b) => b.fecha_envio.localeCompare(a.fecha_envio));
+
+  useEffect(() => {
+    if (!views.includes(view)) setView(views[0]);
+  }, [view, views]);
+
+  const updateDB = (next: SistemaVehicularDB) => {
+    persistDB(next);
+    setDB(next);
+  };
+
+  return (
+    <div className="min-h-screen bg-background">
+      {mobileOpen ? <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setMobileOpen(false)} /> : null}
+      <aside className={`fixed left-0 top-0 z-40 flex h-screen w-64 flex-col bg-sidebar text-sidebar-foreground transition lg:translate-x-0 ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}>
+        <div className="flex items-center gap-3 border-b border-sidebar-border px-4 py-4">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/10">
+            <Car className="h-5 w-5 text-white" />
+          </div>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-bold text-white">TSJ Flota</p>
+            <p className="truncate text-xs opacity-70">{role}</p>
+          </div>
+        </div>
+        <nav className="flex-1 space-y-1 overflow-y-auto p-3">
+          {views.map((item) => {
+            const Icon = viewIcons[item];
             return (
               <button
-                key={id}
-                onClick={() => { setModulo(id); setMobileOpen(false); }}
-                title={collapsed ? label : undefined}
-                className={`
-                  flex items-center gap-3 px-2.5 py-2 rounded-lg text-left w-full transition-colors text-sm
-                  ${active
-                    ? "text-white font-semibold"
-                    : "text-white/60 hover:text-white/90 hover:bg-white/8"
-                  }
-                `}
-                style={active ? { background: "var(--sidebar-accent)" } : undefined}
+                key={item}
+                onClick={() => {
+                  setView(item);
+                  setMobileOpen(false);
+                }}
+                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition ${
+                  view === item ? "bg-sidebar-accent text-white" : "text-white/70 hover:bg-white/10 hover:text-white"
+                }`}
               >
-                <Icon className="w-4 h-4 flex-shrink-0" />
-                {!collapsed && <span className="truncate">{label}</span>}
+                <Icon className="h-4 w-4" /> {viewLabels[item]}
               </button>
             );
           })}
         </nav>
-
-        {/* User profile mini */}
-        <div className="px-3 py-3 border-t" style={{ borderColor: "var(--sidebar-border)" }}>
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center text-xs font-bold text-white flex-shrink-0">AV</div>
-            {!collapsed && (
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold text-white truncate">Mtro. A. Vega</p>
-                <p className="text-[10px] opacity-60">Administrador</p>
-              </div>
-            )}
-            {!collapsed && <LogOut className="w-4 h-4 text-white/40 hover:text-white cursor-pointer flex-shrink-0" />}
-          </div>
+        <div className="border-t border-sidebar-border p-3">
+          <p className="truncate text-sm font-semibold text-white">{user.nombre} {user.apellido}</p>
+          <p className="mb-3 truncate text-xs opacity-70">{user.departamento}</p>
+          <Button variant="ghost" onClick={onLogout}>
+            <LogOut className="h-4 w-4" /> Cerrar sesión
+          </Button>
         </div>
       </aside>
-    </>
-  );
-}
 
-// ─── Header ───────────────────────────────────────────────────────────────────
-
-function Header({ setMobileOpen, rol, setRol, notifs }: {
-  setMobileOpen: (v: boolean) => void;
-  rol: Rol; setRol: (r: Rol) => void;
-  notifs: number;
-}) {
-  const [showNotifs, setShowNotifs] = useState(false);
-
-  return (
-    <header className="sticky top-0 z-20 bg-card border-b border-border flex items-center gap-3 px-4 py-3 h-14">
-      <button className="lg:hidden text-muted-foreground hover:text-foreground" onClick={() => setMobileOpen(true)}>
-        <Menu className="w-5 h-5" />
-      </button>
-
-      {/* Search */}
-      <div className="flex-1 max-w-sm hidden sm:block relative">
-        <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-        <input
-          type="text"
-          placeholder="Buscar vehículo, solicitud, usuario..."
-          className="w-full pl-9 pr-3 py-1.5 text-sm border border-border rounded-lg bg-input-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-        />
-      </div>
-
-      <div className="ml-auto flex items-center gap-2">
-        {/* Rol switcher */}
-        <div className="hidden sm:flex items-center gap-2">
-          <span className="text-xs text-muted-foreground">Rol:</span>
-          <select
-            value={rol}
-            onChange={(e) => setRol(e.target.value as Rol)}
-            className="text-sm border border-border rounded-lg px-3 py-1.5 bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-          >
-            {(["Administrador", "Chofer", "Solicitante"] as Rol[]).map((r) => (
-              <option key={r} value={r}>{r}</option>
-            ))}
-          </select>
-        </div>
-
-        {/* Notificaciones */}
-        <div className="relative">
-          <button
-            className="relative p-2 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
-            onClick={() => setShowNotifs(!showNotifs)}
-          >
-            <Bell className="w-4.5 h-4.5" />
-            {notifs > 0 && (
-              <span className="absolute top-1 right-1 w-4 h-4 bg-destructive text-destructive-foreground rounded-full text-[9px] font-bold flex items-center justify-center">
-                {notifs}
-              </span>
-            )}
+      <div className="lg:ml-64">
+        <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-border bg-card px-4">
+          <button className="lg:hidden" onClick={() => setMobileOpen(true)}>
+            <Menu className="h-5 w-5" />
           </button>
-
-          {showNotifs && (
-            <div className="absolute right-0 top-10 w-72 bg-card border border-border rounded-xl shadow-xl z-50 overflow-hidden">
-              <div className="px-4 py-3 border-b border-border flex items-center justify-between">
-                <p className="text-sm font-semibold">Notificaciones</p>
-                <button className="text-xs text-primary hover:underline">Marcar todo como leído</button>
-              </div>
-              <div className="max-h-64 overflow-y-auto">
-                {[
-                  { msg: "Solicitud SOL-001 pendiente de aprobación", time: "Hace 5 min", tipo: "warning" },
-                  { msg: "Falla reportada en Toyota Hilux", time: "Hace 20 min", tipo: "error" },
-                  { msg: "Mantenimiento próximo: Hilux en 1,800 km", time: "Hace 1 h", tipo: "info" },
-                  { msg: "Salida SAL-002 finalizada correctamente", time: "Hace 3 h", tipo: "success" },
-                ].map((n, i) => (
-                  <div key={i} className="px-4 py-3 border-b border-border last:border-0 hover:bg-muted/40 cursor-pointer">
-                    <p className="text-xs font-medium">{n.msg}</p>
-                    <p className="text-[10px] text-muted-foreground mt-0.5">{n.time}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Avatar */}
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-xs font-bold">AV</div>
-          <div className="hidden md:block">
-            <p className="text-xs font-semibold leading-none">Mtro. A. Vega</p>
-            <p className="text-[10px] text-muted-foreground">{rol}</p>
+          <div className="relative hidden max-w-sm flex-1 sm:block">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <TextInput className="w-full pl-9" placeholder="Buscar en el prototipo..." />
           </div>
-        </div>
+          <div className="ml-auto flex items-center gap-3">
+            <div className="relative">
+              <button className="relative rounded-lg p-2 transition hover:bg-muted" onClick={() => setShowNotifications(!showNotifications)}>
+                <Bell className="h-5 w-5 text-muted-foreground" />
+                {roleNotifications.some((notification) => notification.estado_lectura === "no_leida") ? (
+                  <span className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-destructive" />
+                ) : null}
+              </button>
+              {showNotifications ? (
+                <div className="absolute right-0 top-11 z-50 w-80 overflow-hidden rounded-xl border border-border bg-card shadow-xl">
+                  <div className="border-b border-border px-4 py-3">
+                    <p className="text-sm font-bold">Notificaciones</p>
+                    <p className="text-xs text-muted-foreground">{roleNotifications.length} aviso(s) para tu rol</p>
+                  </div>
+                  <div className="max-h-80 overflow-y-auto">
+                    {roleNotifications.map((notification) => (
+                      <div key={notification.id_notificacion} className="border-b border-border px-4 py-3 last:border-0">
+                        <p className="text-sm font-bold">{notification.titulo}</p>
+                        <p className="text-xs text-muted-foreground">{notification.mensaje}</p>
+                        <p className="mt-1 text-[11px] text-muted-foreground">{formatDateTime(notification.fecha_envio)}</p>
+                      </div>
+                    ))}
+                    {roleNotifications.length === 0 ? <p className="px-4 py-6 text-sm text-muted-foreground">Sin notificaciones.</p> : null}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+            <div className="text-right">
+              <p className="text-xs font-bold">{user.nombre} {user.apellido}</p>
+              <p className="text-[11px] text-muted-foreground">{role}</p>
+            </div>
+          </div>
+        </header>
+        <main className="p-4 sm:p-6">
+          {view === "dashboard" ? <Dashboard db={db} user={user} role={role} setView={setView} selectedDate={selectedDate} setSelectedDate={setSelectedDate} /> : null}
+          {view === "agenda" ? <Agenda db={db} setDB={updateDB} user={user} role={role} selectedDate={selectedDate} setSelectedDate={setSelectedDate} /> : null}
+          {view === "vehiculos" ? <Vehiculos db={db} setDB={updateDB} /> : null}
+          {view === "solicitudes" ? <Solicitudes db={db} setDB={updateDB} user={user} role={role} selectedDate={selectedDate} /> : null}
+          {view === "salidas" ? <Salidas db={db} setDB={updateDB} user={user} role={role} onNeedBitacora={() => setView("bitacora")} /> : null}
+          {view === "combustible" ? <Combustible db={db} setDB={updateDB} user={user} role={role} /> : null}
+          {view === "bitacora" ? <Bitacora db={db} setDB={updateDB} user={user} /> : null}
+          {view === "fallas" ? <Fallas db={db} setDB={updateDB} user={user} role={role} /> : null}
+          {view === "mantenimiento" ? <MantenimientoView db={db} /> : null}
+          {view === "reportes" ? <Reportes db={db} setDB={updateDB} user={user} /> : null}
+          {view === "usuarios" ? <Usuarios db={db} setDB={updateDB} /> : null}
+          {view === "configuracion" ? <Configuracion db={db} setDB={setDB} role={role} /> : null}
+        </main>
       </div>
-    </header>
+    </div>
   );
 }
 
-// ─── App ──────────────────────────────────────────────────────────────────────
-
-const MODULOS: Record<Modulo, React.ComponentType> = {
-  dashboard:     ModuloDashboard,
-  agenda:        ModuloAgenda,
-  vehiculos:     ModuloVehiculos,
-  solicitudes:   ModuloSolicitudes,
-  viajes:        ModuloViajes,
-  combustible:   ModuloCombustible,
-  bitacora:      ModuloBitacora,
-  fallas:        ModuloFallas,
-  mantenimiento: ModuloMantenimiento,
-  presupuesto:   ModuloPresupuesto,
-  reportes:      ModuloReportes,
-  usuarios:      ModuloUsuarios,
-  configuracion: ModuloConfiguracion,
-};
-
-export default function App() {
-  const [modulo, setModulo] = useState<Modulo>("dashboard");
-  const [collapsed, setCollapsed] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [rol, setRol] = useState<Rol>("Administrador");
-
-  const ModuloActivo = MODULOS[modulo];
+function Dashboard({
+  db,
+  user,
+  role,
+  setView,
+  selectedDate,
+  setSelectedDate,
+}: {
+  db: SistemaVehicularDB;
+  user: Usuario;
+  role: RolNombre;
+  setView: (view: VistaApp) => void;
+  selectedDate: string;
+  setSelectedDate: (date: string) => void;
+}) {
+  const pending = db.solicitudes_vehiculo.filter((s) => s.estado_solicitud === "pendiente").length;
+  const activeTrips = db.salidas.filter((s) => s.estado_salida === "programada" || s.estado_salida === "en_curso").length;
+  const budget = db.presupuesto_combustible[0];
+  const chart = db.vehiculos.map((v) => ({
+    name: v.modelo,
+    km: v.kilometraje_actual,
+  }));
+  const compactDays = Array.from({ length: 10 }, (_, index) => {
+    const day = new Date(`${selectedDate}T12:00`);
+    day.setDate(day.getDate() + index);
+    const iso = day.toISOString().slice(0, 10);
+    return {
+      iso,
+      label: day.toLocaleDateString("es-MX", { weekday: "short", day: "numeric" }),
+      events: db.calendario_agenda.filter((event) => dateOnly(event.fecha_inicio) === iso && event.estado_evento === "activo"),
+    };
+  });
+  const nextTrips = db.solicitudes_vehiculo
+    .filter((s) => s.estado_solicitud !== "cancelada" && s.estado_solicitud !== "rechazada")
+    .sort((a, b) => a.fecha_hora_salida.localeCompare(b.fecha_hora_salida))
+    .slice(0, 5);
+  const driverTrips = db.salidas
+    .filter((salida) => salida.id_chofer === user.id_usuario && salida.estado_salida !== "cancelada" && salida.estado_salida !== "finalizada")
+    .map((salida) => ({ salida, solicitud: byId(db.solicitudes_vehiculo, "id_solicitud", salida.id_solicitud) }))
+    .filter((item) => Boolean(item.solicitud));
+  const shortcuts: { label: string; view: VistaApp; icon: React.ElementType }[] =
+    role === "Administrador"
+      ? [
+          { label: "Aprobar solicitudes", view: "solicitudes", icon: ClipboardList },
+          { label: "Bloquear unidad", view: "agenda", icon: CalendarDays },
+          { label: "Ver salidas", view: "salidas", icon: Car },
+          { label: "Reportes", view: "reportes", icon: BarChart2 },
+        ]
+      : role === "Chofer"
+        ? [
+            { label: "Mis salidas", view: "salidas", icon: Car },
+            { label: "Registrar bitácora", view: "bitacora", icon: BookOpen },
+            { label: "Solicitar combustible", view: "combustible", icon: Fuel },
+            { label: "Reportar falla", view: "fallas", icon: AlertTriangle },
+          ]
+        : [
+            { label: "Nueva solicitud", view: "solicitudes", icon: ClipboardList },
+            { label: "Ver agenda", view: "agenda", icon: CalendarDays },
+            { label: "Mis solicitudes", view: "solicitudes", icon: User },
+          ];
 
   return (
-    <div className="min-h-screen bg-background" style={{ fontFamily: "var(--font-family-body)" }}>
-      <Sidebar
-        modulo={modulo} setModulo={setModulo}
-        collapsed={collapsed} setCollapsed={setCollapsed}
-        mobileOpen={mobileOpen} setMobileOpen={setMobileOpen}
-      />
-
-      {/* Main area */}
-      <div
-        className="transition-all duration-300 flex flex-col min-h-screen"
-        style={{ marginLeft: typeof window !== "undefined" && window.innerWidth >= 1024 ? (collapsed ? "4rem" : "15rem") : 0 }}
-      >
-        {/* Responsive margin via class */}
-        <div className={`flex flex-col min-h-screen transition-all duration-300 ${collapsed ? "lg:ml-16" : "lg:ml-60"}`}
-          style={{ marginLeft: 0 }}>
-          <Header setMobileOpen={setMobileOpen} rol={rol} setRol={setRol} notifs={4} />
-          <main className="flex-1 p-4 sm:p-6 overflow-auto">
-            <ModuloActivo />
-          </main>
-          <footer className="px-6 py-3 border-t border-border text-xs text-muted-foreground flex items-center justify-between">
-            <span>© 2026 Tecnológico Superior de Jalisco — Unidad El Grullo</span>
-            <span className="font-mono">v1.0.0</span>
-          </footer>
+    <div>
+      <PageHeader title={`Panel ${role}`} sub="Resumen operativo del prototipo con datos guardados localmente." />
+      {role === "Chofer" ? (
+        <div className="mb-5 grid grid-cols-1 gap-5 xl:grid-cols-[1fr_420px]">
+          <Card>
+            <div className="mb-4 flex items-center justify-between">
+              <div>
+                <h2 className="text-lg font-bold">Viajes autorizados asignados</h2>
+                <p className="text-sm text-muted-foreground">Salidas que debes atender.</p>
+              </div>
+              <Button onClick={() => setView("salidas")}>Ir a salidas</Button>
+            </div>
+            <div className="grid grid-cols-1 gap-3">
+              {driverTrips.map(({ salida, solicitud }) => (
+                <button key={salida.id_salida} onClick={() => setView("salidas")} className="rounded-xl border border-border p-4 text-left transition hover:border-primary/40 hover:bg-accent/40 hover:shadow-sm">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p className="font-bold">{salidaFolio(salida.id_salida)} · {solicitud?.destino}</p>
+                      <p className="text-sm text-muted-foreground">{solicitud ? vehicleName(db, solicitud.id_vehiculo) : "Sin vehículo"}</p>
+                      <p className="text-sm text-muted-foreground">{solicitud ? formatDateTime(solicitud.fecha_hora_salida) : ""}</p>
+                    </div>
+                    <Badge value={salida.estado_salida} />
+                  </div>
+                </button>
+              ))}
+              {driverTrips.length === 0 ? <p className="rounded-lg bg-muted/50 p-4 text-sm text-muted-foreground">No tienes viajes autorizados pendientes.</p> : null}
+            </div>
+          </Card>
+          <Card>
+            <h2 className="mb-3 text-lg font-bold">Calendario rápido</h2>
+            <div className="grid grid-cols-2 gap-2">
+              {compactDays.map((day) => (
+                <button
+                  key={day.iso}
+                  onClick={() => {
+                    setSelectedDate(day.iso);
+                    setView("agenda");
+                  }}
+                  className={`rounded-lg border p-3 text-left transition hover:border-primary/50 ${day.iso === selectedDate ? "border-primary bg-accent" : "border-border bg-background"}`}
+                >
+                  <p className="text-xs font-bold capitalize">{day.label}</p>
+                  <p className="text-xs text-muted-foreground">{day.events.length} evento(s)</p>
+                  <div className="mt-2 flex gap-1">
+                    {day.events.slice(0, 4).map((event) => <span key={event.id_evento_calendario} className="h-2 w-2 rounded-full" style={{ backgroundColor: event.color_evento }} />)}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </Card>
+        </div>
+      ) : null}
+      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {shortcuts.map((shortcut) => {
+          const Icon = shortcut.icon;
+          return (
+            <button
+              key={shortcut.label}
+              onClick={() => setView(shortcut.view)}
+              className="flex items-center gap-3 rounded-xl border border-border bg-card p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"
+            >
+              <span className="rounded-lg bg-secondary p-3 text-primary"><Icon className="h-5 w-5" /></span>
+              <span className="text-sm font-bold">{shortcut.label}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Metric title="Vehículos disponibles" value={db.vehiculos.filter((v) => v.estado_actual === "disponible").length} icon={Truck} />
+        <Metric title="Solicitudes pendientes" value={pending} icon={ClipboardList} />
+        <Metric title="Salidas activas" value={activeTrips} icon={CalendarDays} />
+        <Metric title="Presupuesto disponible" value={`$${budget?.monto_disponible.toLocaleString() ?? 0}`} icon={Fuel} />
+      </div>
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_380px]">
+        <Card>
+          <h2 className="mb-4 text-base font-bold">Kilometraje por unidad</h2>
+          <ResponsiveContainer width="100%" height={280}>
+            <BarChart data={chart}>
+              <CartesianGrid strokeDasharray="3 3" />
+              <XAxis dataKey="name" />
+              <YAxis />
+              <Tooltip />
+              <Bar dataKey="km" fill="#1b4f91" radius={[4, 4, 0, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </Card>
+        <div className="space-y-5">
+          <Card>
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-base font-bold">Agenda rápida</h2>
+              <Button variant="ghost" onClick={() => setView("agenda")}>Ver agenda</Button>
+            </div>
+            <div className="grid grid-cols-5 gap-2">
+              {compactDays.map((day) => (
+                <button
+                  key={day.iso}
+                  onClick={() => setSelectedDate(day.iso)}
+                  className={`rounded-lg border p-2 text-left transition hover:border-primary/50 ${day.iso === selectedDate ? "border-primary bg-accent" : "border-border bg-background"}`}
+                >
+                  <p className="text-xs font-bold capitalize">{day.label}</p>
+                  <div className="mt-2 flex gap-1">
+                    {day.events.slice(0, 3).map((event) => <span key={event.id_evento_calendario} className="h-2 w-2 rounded-full" style={{ backgroundColor: event.color_evento }} />)}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </Card>
+          <Card>
+            <h2 className="mb-3 text-base font-bold">Próximos viajes</h2>
+            <div className="space-y-2">
+              {nextTrips.map((solicitud) => (
+                <button key={solicitud.id_solicitud} onClick={() => setView("solicitudes")} className="w-full rounded-lg border border-border p-3 text-left transition hover:border-primary/40 hover:bg-accent/40">
+                  <p className="text-sm font-bold">{solicitudFolio(solicitud.id_solicitud)} · {solicitud.destino}</p>
+                  <p className="text-xs text-muted-foreground">{formatDateTime(solicitud.fecha_hora_salida)} · {userName(db, solicitud.id_solicitante)}</p>
+                </button>
+              ))}
+            </div>
+          </Card>
+          <Card>
+            <h2 className="mb-3 text-base font-bold">Alertas</h2>
+          <div className="space-y-3">
+            {db.reportes_fallas.filter((f) => f.estado_reporte !== "cerrado").map((falla) => (
+              <div key={falla.id_reporte_falla} className="rounded-lg border-l-4 border-red-500 bg-red-50 p-3 text-sm text-red-800">
+                <p className="font-bold">{falla.titulo}</p>
+                <p className="text-xs">{vehicleName(db, falla.id_vehiculo)}</p>
+              </div>
+            ))}
+            {db.mantenimientos.filter((m) => m.estado === "programado").map((m) => (
+              <div key={m.id_mantenimiento} className="rounded-lg border-l-4 border-orange-500 bg-orange-50 p-3 text-sm text-orange-800">
+                <p className="font-bold">{m.descripcion}</p>
+                <p className="text-xs">{vehicleName(db, m.id_vehiculo)}</p>
+              </div>
+            ))}
+          </div>
+          </Card>
         </div>
       </div>
     </div>
+  );
+}
+
+function Metric({ title, value, icon: Icon }: { title: string; value: string | number; icon: React.ElementType }) {
+  return (
+    <Card className="flex items-center gap-4">
+      <div className="rounded-lg bg-secondary p-3 text-primary">
+        <Icon className="h-5 w-5" />
+      </div>
+      <div>
+        <p className="text-xs font-semibold uppercase text-muted-foreground">{title}</p>
+        <p className="text-2xl font-bold">{value}</p>
+      </div>
+    </Card>
+  );
+}
+
+function Agenda({
+  db,
+  setDB,
+  user,
+  role,
+  selectedDate,
+  setSelectedDate,
+}: {
+  db: SistemaVehicularDB;
+  setDB: (db: SistemaVehicularDB) => void;
+  user: Usuario;
+  role: RolNombre;
+  selectedDate: string;
+  setSelectedDate: (date: string) => void;
+}) {
+  const [vehiculoId, setVehiculoId] = useState(db.vehiculos[0]?.id_vehiculo ?? 1);
+  const [motivo, setMotivo] = useState("");
+  const [selectedEventId, setSelectedEventId] = useState<number | null>(null);
+  const events = db.calendario_agenda.filter((event) => dateOnly(event.fecha_inicio) === selectedDate && event.estado_evento === "activo");
+  const selectedEvent = selectedEventId ? db.calendario_agenda.find((event) => event.id_evento_calendario === selectedEventId) : null;
+  const selectedSolicitud = selectedEvent?.id_solicitud ? byId(db.solicitudes_vehiculo, "id_solicitud", selectedEvent.id_solicitud) : null;
+  const mySolicitudes = db.solicitudes_vehiculo
+    .filter((solicitud) => solicitud.id_solicitante === user.id_usuario)
+    .sort((a, b) => b.fecha_hora_salida.localeCompare(a.fecha_hora_salida));
+  const activeBlocks = db.bloqueos_calendario.filter((bloqueo) => bloqueo.estado_bloqueo === "activo");
+
+  const blockVehicle = () => {
+    const nextBlockId = nextId(db.bloqueos_calendario, "id_bloqueo");
+    const nextEventId = nextId(db.calendario_agenda, "id_evento_calendario");
+    const next: SistemaVehicularDB = {
+      ...db,
+      vehiculos: db.vehiculos.map((v) => v.id_vehiculo === vehiculoId ? { ...v, estado_actual: "fuera_servicio" } : v),
+      bloqueos_calendario: [
+        ...db.bloqueos_calendario,
+        {
+          id_bloqueo: nextBlockId,
+          id_vehiculo: vehiculoId,
+          id_usuario_registra: user.id_usuario,
+          motivo_bloqueo: motivo || "Bloqueo administrativo",
+          fecha_inicio: `${selectedDate}T08:00`,
+          fecha_fin: `${selectedDate}T18:00`,
+          tipo_bloqueo: "reservado_admin",
+          estado_bloqueo: "activo",
+        },
+      ],
+      calendario_agenda: [
+        ...db.calendario_agenda,
+        {
+          id_evento_calendario: nextEventId,
+          id_solicitud: null,
+          id_vehiculo: vehiculoId,
+          id_usuario_creador: user.id_usuario,
+          titulo: "Bloqueo de unidad",
+          descripcion: motivo || "Bloqueo administrativo",
+          fecha_inicio: `${selectedDate}T08:00`,
+          fecha_fin: `${selectedDate}T18:00`,
+          tipo_evento: "bloqueo",
+          estado_evento: "activo",
+          color_evento: "#dc2626",
+          visible_para_solicitante: true,
+          visible_para_chofer: true,
+          visible_para_administrador: true,
+        },
+      ],
+    };
+    setMotivo("");
+    setDB(next);
+  };
+
+  const unblockVehicle = (idVehiculo: number) => {
+    setDB({
+      ...db,
+      vehiculos: db.vehiculos.map((vehiculo) => vehiculo.id_vehiculo === idVehiculo ? { ...vehiculo, estado_actual: "disponible" } : vehiculo),
+      bloqueos_calendario: db.bloqueos_calendario.map((bloqueo) => bloqueo.id_vehiculo === idVehiculo && bloqueo.estado_bloqueo === "activo" ? { ...bloqueo, estado_bloqueo: "finalizado" } : bloqueo),
+      calendario_agenda: db.calendario_agenda.map((event) => event.id_vehiculo === idVehiculo && event.tipo_evento === "bloqueo" && event.estado_evento === "activo" ? { ...event, estado_evento: "finalizado" } : event),
+    });
+  };
+
+  return (
+    <div>
+      <PageHeader
+        title="Agenda de viajes"
+        sub="Eventos del calendario alineados con solicitudes, salidas, mantenimientos y bloqueos."
+        actions={<TextInput type="date" value={selectedDate} onChange={(event) => setSelectedDate(event.target.value)} />}
+      />
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_360px]">
+        <Card>
+          <h2 className="mb-4 text-base font-bold">Eventos del {selectedDate}</h2>
+          <div className="space-y-3">
+            {events.map((event) => (
+              <button key={event.id_evento_calendario} onClick={() => setSelectedEventId(event.id_evento_calendario)} className="w-full rounded-lg border border-border p-4 text-left transition hover:border-primary/40 hover:bg-accent/40 hover:shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="font-bold">{event.titulo}</p>
+                    <p className="text-sm text-muted-foreground">{vehicleName(db, event.id_vehiculo)}</p>
+                  </div>
+                  <span className="rounded-full px-3 py-1 text-xs font-bold text-white" style={{ backgroundColor: event.color_evento }}>
+                    {event.tipo_evento}
+                  </span>
+                </div>
+                <p className="mt-2 text-sm text-muted-foreground">{formatDateTime(event.fecha_inicio)} - {formatDateTime(event.fecha_fin)}</p>
+                <p className="text-sm">{event.descripcion}</p>
+              </button>
+            ))}
+            {events.length === 0 ? <p className="text-sm text-muted-foreground">No hay eventos en esta fecha.</p> : null}
+          </div>
+        </Card>
+        <Card>
+          <h2 className="mb-4 text-base font-bold">{role === "Administrador" ? "Bloquear unidad" : "Disponibilidad"}</h2>
+          {role === "Administrador" ? (
+            <div className="space-y-3">
+              <Field label="Vehículo">
+                <SelectInput value={vehiculoId} onChange={(event) => setVehiculoId(Number(event.target.value))}>
+                  {db.vehiculos.map((v) => <option key={v.id_vehiculo} value={v.id_vehiculo}>{vehicleName(db, v.id_vehiculo)}</option>)}
+                </SelectInput>
+              </Field>
+              <Field label="Motivo">
+                <TextArea value={motivo} onChange={(event) => setMotivo(event.target.value)} placeholder="Mantenimiento, reservado por dirección, fuera de servicio..." />
+              </Field>
+              <Button onClick={blockVehicle}>Guardar bloqueo</Button>
+              <div className="border-t border-border pt-3">
+                <h3 className="mb-2 text-sm font-bold">Bloqueos activos</h3>
+                <div className="space-y-2">
+                  {activeBlocks.map((bloqueo) => (
+                    <div key={bloqueo.id_bloqueo} className="rounded-lg border border-border p-3">
+                      <p className="text-sm font-bold">{vehicleName(db, bloqueo.id_vehiculo)}</p>
+                      <p className="text-xs text-muted-foreground">{bloqueo.motivo_bloqueo}</p>
+                      <Button variant="secondary" onClick={() => unblockVehicle(bloqueo.id_vehiculo)}>Desbloquear</Button>
+                    </div>
+                  ))}
+                  {activeBlocks.length === 0 ? <p className="text-sm text-muted-foreground">No hay bloqueos activos.</p> : null}
+                </div>
+              </div>
+            </div>
+          ) : role === "Solicitante" ? (
+            <div className="space-y-3">
+              <p className="text-sm text-muted-foreground">Tus viajes aparecen aquí. La agenda de la izquierda muestra todos los eventos para revisar disponibilidad.</p>
+              {mySolicitudes.slice(0, 6).map((solicitud) => (
+                <button
+                  key={solicitud.id_solicitud}
+                  onClick={() => setSelectedEventId(db.calendario_agenda.find((event) => event.id_solicitud === solicitud.id_solicitud)?.id_evento_calendario ?? null)}
+                  className="w-full rounded-lg border border-border p-3 text-left transition hover:border-primary/40 hover:bg-accent/40"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-bold">{solicitudFolio(solicitud.id_solicitud)} · {solicitud.destino}</p>
+                      <p className="text-xs text-muted-foreground">{formatDateTime(solicitud.fecha_hora_salida)}</p>
+                    </div>
+                    <Badge value={solicitud.estado_solicitud} />
+                  </div>
+                </button>
+              ))}
+              {mySolicitudes.length === 0 ? <p className="rounded-lg bg-muted/50 p-3 text-sm text-muted-foreground">Aún no tienes solicitudes.</p> : null}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">Puedes consultar la agenda. Para pedir vehículo, entra al módulo Solicitudes.</p>
+          )}
+        </Card>
+      </div>
+      {selectedEvent ? (
+        <Modal title={selectedEvent.titulo} onClose={() => setSelectedEventId(null)}>
+          <div className="mb-4 flex flex-wrap gap-2">
+            <span className="rounded-full px-3 py-1 text-xs font-bold text-white" style={{ backgroundColor: selectedEvent.color_evento }}>{selectedEvent.tipo_evento}</span>
+            <Badge value={selectedEvent.estado_evento} />
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="rounded-xl bg-muted/40 p-4">
+              <p className="text-xs font-semibold uppercase text-muted-foreground">Vehículo</p>
+              <p className="font-bold">{vehicleName(db, selectedEvent.id_vehiculo)}</p>
+            </div>
+            <div className="rounded-xl bg-muted/40 p-4">
+              <p className="text-xs font-semibold uppercase text-muted-foreground">Creador</p>
+              <p className="font-bold">{userName(db, selectedEvent.id_usuario_creador)}</p>
+            </div>
+            <div className="rounded-xl bg-muted/40 p-4">
+              <p className="text-xs font-semibold uppercase text-muted-foreground">Salida</p>
+              <p className="font-bold">{formatDateTime(selectedEvent.fecha_inicio)}</p>
+            </div>
+            <div className="rounded-xl bg-muted/40 p-4">
+              <p className="text-xs font-semibold uppercase text-muted-foreground">Llegada</p>
+              <p className="font-bold">{formatDateTime(selectedEvent.fecha_fin)}</p>
+            </div>
+          </div>
+          {selectedSolicitud ? (
+            <div className="mt-4 rounded-xl border border-border p-4">
+              <p className="text-xs font-semibold uppercase text-muted-foreground">Solicitud relacionada</p>
+              <p className="font-bold">{solicitudFolio(selectedSolicitud.id_solicitud)} · {selectedSolicitud.destino}</p>
+              <p className="text-sm text-muted-foreground">{userName(db, selectedSolicitud.id_solicitante)} · {selectedSolicitud.motivo_salida}</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Badge value={selectedSolicitud.estado_solicitud} />
+                <Badge value={selectedSolicitud.prioridad} />
+              </div>
+              <div className="mt-4">
+                <MiniMap query={selectedSolicitud.ubicacion_destino || selectedSolicitud.destino} />
+              </div>
+            </div>
+          ) : null}
+        </Modal>
+      ) : null}
+    </div>
+  );
+}
+
+function Vehiculos({ db, setDB }: { db: SistemaVehicularDB; setDB: (db: SistemaVehicularDB) => void }) {
+  const [form, setForm] = useState({
+    placas: "",
+    marca: "",
+    modelo: "",
+    anio: "2026",
+    tipo: "Auto",
+    capacidad_pasajeros: "5",
+    kilometraje_actual: "0",
+    nivel_combustible_actual: "100",
+    observaciones: "",
+  });
+
+  const updateForm = (key: keyof typeof form, value: string) => {
+    setForm((current) => ({ ...current, [key]: value }));
+  };
+
+  const addVehicle = (event: FormEvent) => {
+    event.preventDefault();
+    const vehiculo: Vehiculo = {
+      id_vehiculo: nextId(db.vehiculos, "id_vehiculo"),
+      placas: form.placas.toUpperCase(),
+      marca: form.marca,
+      modelo: form.modelo,
+      anio: Number(form.anio),
+      tipo: form.tipo,
+      capacidad_pasajeros: Number(form.capacidad_pasajeros),
+      estado_actual: "disponible",
+      kilometraje_actual: Number(form.kilometraje_actual),
+      nivel_combustible_actual: Number(form.nivel_combustible_actual),
+      observaciones: form.observaciones || "Vehículo dado de alta por administrador.",
+    };
+    setDB({ ...db, vehiculos: [...db.vehiculos, vehiculo] });
+    setForm({ placas: "", marca: "", modelo: "", anio: "2026", tipo: "Auto", capacidad_pasajeros: "5", kilometraje_actual: "0", nivel_combustible_actual: "100", observaciones: "" });
+  };
+
+  const changeState = (vehiculo: Vehiculo, estado: EstadoVehiculo) => {
+    setDB({ ...db, vehiculos: db.vehiculos.map((v) => v.id_vehiculo === vehiculo.id_vehiculo ? { ...v, estado_actual: estado } : v) });
+  };
+
+  const unlockVehicle = (vehiculo: Vehiculo) => {
+    setDB({
+      ...db,
+      vehiculos: db.vehiculos.map((v) => v.id_vehiculo === vehiculo.id_vehiculo ? { ...v, estado_actual: "disponible" } : v),
+      bloqueos_calendario: db.bloqueos_calendario.map((bloqueo) => bloqueo.id_vehiculo === vehiculo.id_vehiculo && bloqueo.estado_bloqueo === "activo" ? { ...bloqueo, estado_bloqueo: "finalizado" } : bloqueo),
+      calendario_agenda: db.calendario_agenda.map((event) => event.id_vehiculo === vehiculo.id_vehiculo && event.tipo_evento === "bloqueo" && event.estado_evento === "activo" ? { ...event, estado_evento: "finalizado" } : event),
+    });
+  };
+
+  return (
+    <div>
+      <PageHeader title="Vehículos" sub="Inventario operativo de unidades. Alta, baja y desbloqueo." />
+      <div className="mb-5 grid grid-cols-1 gap-5 xl:grid-cols-[420px_1fr]">
+        <Card>
+          <h2 className="mb-4 text-base font-bold">Dar de alta vehículo</h2>
+          <form className="space-y-3" onSubmit={addVehicle}>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="Placas"><TextInput required value={form.placas} onChange={(event) => updateForm("placas", event.target.value)} /></Field>
+              <Field label="Marca"><TextInput required value={form.marca} onChange={(event) => updateForm("marca", event.target.value)} /></Field>
+              <Field label="Modelo"><TextInput required value={form.modelo} onChange={(event) => updateForm("modelo", event.target.value)} /></Field>
+              <Field label="Año"><TextInput required type="number" value={form.anio} onChange={(event) => updateForm("anio", event.target.value)} /></Field>
+              <Field label="Tipo"><TextInput required value={form.tipo} onChange={(event) => updateForm("tipo", event.target.value)} /></Field>
+              <Field label="Capacidad"><TextInput required type="number" value={form.capacidad_pasajeros} onChange={(event) => updateForm("capacidad_pasajeros", event.target.value)} /></Field>
+              <Field label="Kilometraje"><TextInput required type="number" value={form.kilometraje_actual} onChange={(event) => updateForm("kilometraje_actual", event.target.value)} /></Field>
+              <Field label="Gasolina (%)"><TextInput required type="number" min={0} max={100} value={form.nivel_combustible_actual} onChange={(event) => updateForm("nivel_combustible_actual", event.target.value)} /></Field>
+            </div>
+            <Field label="Observaciones"><TextArea value={form.observaciones} onChange={(event) => updateForm("observaciones", event.target.value)} /></Field>
+            <Button type="submit">Guardar vehículo</Button>
+          </form>
+        </Card>
+        <Card>
+          <h2 className="mb-4 text-base font-bold">Resumen de flota</h2>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Metric title="Total" value={db.vehiculos.length} icon={Truck} />
+            <Metric title="Disponibles" value={db.vehiculos.filter((v) => v.estado_actual === "disponible").length} icon={CheckCircle} />
+          </div>
+        </Card>
+      </div>
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        {db.vehiculos.map((vehiculo) => (
+          <Card key={vehiculo.id_vehiculo}>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="font-bold">{vehicleName(db, vehiculo.id_vehiculo)}</h2>
+                <p className="text-sm text-muted-foreground">{vehiculo.tipo} · {vehiculo.capacidad_pasajeros} pasajeros · {vehiculo.anio}</p>
+              </div>
+              <Badge value={vehiculo.estado_actual} />
+            </div>
+            <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
+              <p><span className="text-muted-foreground">KM:</span> {vehiculo.kilometraje_actual.toLocaleString()}</p>
+              <p><span className="text-muted-foreground">Combustible:</span> {vehiculo.nivel_combustible_actual}%</p>
+              <p className="col-span-2 text-muted-foreground">{vehiculo.observaciones}</p>
+            </div>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button variant="secondary" onClick={() => changeState(vehiculo, "disponible")}>Disponible</Button>
+              <Button variant="secondary" onClick={() => changeState(vehiculo, "mantenimiento")}>Mantenimiento</Button>
+              {vehiculo.estado_actual === "fuera_servicio" ? <Button onClick={() => unlockVehicle(vehiculo)}>Desbloquear</Button> : null}
+              <Button variant="danger" onClick={() => changeState(vehiculo, "fuera_servicio")}>Fuera de servicio</Button>
+              <Button variant="danger" onClick={() => changeState(vehiculo, "fuera_servicio")}>Dar de baja</Button>
+            </div>
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Solicitudes({
+  db,
+  setDB,
+  user,
+  role,
+  selectedDate,
+}: {
+  db: SistemaVehicularDB;
+  setDB: (db: SistemaVehicularDB) => void;
+  user: Usuario;
+  role: RolNombre;
+  selectedDate: string;
+}) {
+  const firstAvailable = db.vehiculos.find((v) => v.estado_actual === "disponible") ?? db.vehiculos[0];
+  const [vehiculoId, setVehiculoId] = useState(firstAvailable?.id_vehiculo ?? 1);
+  const [destino, setDestino] = useState("");
+  const [ubicacion, setUbicacion] = useState("");
+  const [motivo, setMotivo] = useState("");
+  const [fechaSalida, setFechaSalida] = useState(`${selectedDate}T08:00`);
+  const [fechaRegreso, setFechaRegreso] = useState(`${selectedDate}T18:00`);
+  const [prioridad, setPrioridad] = useState<"normal" | "urgente" | "prioritaria">("normal");
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [detailId, setDetailId] = useState<number | null>(null);
+  const [formError, setFormError] = useState("");
+
+  const myRequests = role === "Administrador" ? db.solicitudes_vehiculo : db.solicitudes_vehiculo.filter((s) => s.id_solicitante === user.id_usuario);
+
+  const draftSolicitud = {
+    id_solicitante: role === "Administrador" && editingId ? db.solicitudes_vehiculo.find((s) => s.id_solicitud === editingId)?.id_solicitante ?? user.id_usuario : user.id_usuario,
+    id_vehiculo: vehiculoId,
+    fecha_hora_salida: fechaSalida,
+    fecha_hora_regreso_estimada: fechaRegreso,
+  };
+  const conflicts = isValidRange(fechaSalida, fechaRegreso) ? findSolicitudConflicts(db, draftSolicitud, editingId ?? undefined) : [];
+  const hasOverlap = conflicts.length > 0;
+  const selectedDetail = detailId ? db.solicitudes_vehiculo.find((s) => s.id_solicitud === detailId) : null;
+
+  const clearForm = () => {
+    setEditingId(null);
+    setDestino("");
+    setUbicacion("");
+    setMotivo("");
+    setPrioridad("normal");
+    setFechaSalida(`${selectedDate}T08:00`);
+    setFechaRegreso(`${selectedDate}T18:00`);
+    setVehiculoId(firstAvailable?.id_vehiculo ?? 1);
+    setFormError("");
+  };
+
+  const editSolicitud = (solicitud: SolicitudVehiculo) => {
+    setEditingId(solicitud.id_solicitud);
+    setVehiculoId(solicitud.id_vehiculo);
+    setDestino(solicitud.destino);
+    setUbicacion(solicitud.ubicacion_destino);
+    setMotivo(solicitud.motivo_salida);
+    setFechaSalida(solicitud.fecha_hora_salida);
+    setFechaRegreso(solicitud.fecha_hora_regreso_estimada);
+    setPrioridad(solicitud.prioridad);
+    setFormError("");
+  };
+
+  const createRequest = (event: FormEvent) => {
+    event.preventDefault();
+    if (!isValidRange(fechaSalida, fechaRegreso)) {
+      setFormError("La fecha de regreso debe ser posterior a la fecha de salida.");
+      return;
+    }
+    if (hasOverlap) {
+      setFormError("No se puede guardar: el solicitante ya tiene viaje ese día o el vehículo está ocupado en ese horario.");
+      return;
+    }
+    setFormError("");
+
+    if (editingId) {
+      const original = db.solicitudes_vehiculo.find((s) => s.id_solicitud === editingId);
+      if (!original) return;
+      const updated: SolicitudVehiculo = {
+        ...original,
+        id_vehiculo: vehiculoId,
+        destino,
+        ubicacion_destino: ubicacion || destino,
+        motivo_salida: motivo,
+        fecha_hora_salida: fechaSalida,
+        fecha_hora_regreso_estimada: fechaRegreso,
+        prioridad,
+        estado_solicitud: original.estado_solicitud === "aprobada" ? "modificada" : original.estado_solicitud,
+        observaciones: "Solicitud modificada desde prototipo.",
+      };
+      const eventUpdated = syncSolicitudEvent(db, updated);
+      setDB({
+        ...db,
+        solicitudes_vehiculo: db.solicitudes_vehiculo.map((s) => s.id_solicitud === editingId ? updated : s),
+        calendario_agenda: db.calendario_agenda.map((calendarEvent) => calendarEvent.id_solicitud === editingId ? eventUpdated : calendarEvent),
+        salidas: updated.estado_solicitud === "modificada" ? db.salidas.filter((salida) => salida.id_solicitud !== editingId) : db.salidas,
+        notificaciones: [
+          ...db.notificaciones,
+          {
+            id_notificacion: nextId(db.notificaciones, "id_notificacion"),
+            id_usuario: 1,
+            id_solicitud: updated.id_solicitud,
+            titulo: "Solicitud modificada",
+            mensaje: `${userName(db, updated.id_solicitante)} modificó ${solicitudFolio(updated.id_solicitud)}.`,
+            tipo_notificacion: "cambio",
+            estado_lectura: "no_leida",
+            fecha_envio: todayISO(),
+          },
+        ],
+      });
+      clearForm();
+      return;
+    }
+
+    const id = nextId(db.solicitudes_vehiculo, "id_solicitud");
+    const solicitud: SolicitudVehiculo = {
+      id_solicitud: id,
+      id_solicitante: user.id_usuario,
+      id_vehiculo: vehiculoId,
+      destino,
+      ubicacion_destino: ubicacion || destino,
+      motivo_salida: motivo,
+      tipo_salida: "administrativa",
+      fecha_hora_salida: fechaSalida,
+      fecha_hora_regreso_estimada: fechaRegreso,
+      prioridad,
+      estado_solicitud: "pendiente",
+      fecha_solicitud: todayISO(),
+      observaciones: "Solicitud creada desde prototipo.",
+    };
+    const evento = syncSolicitudEvent(db, solicitud);
+    setDB({
+      ...db,
+      solicitudes_vehiculo: [...db.solicitudes_vehiculo, solicitud],
+      calendario_agenda: [...db.calendario_agenda, evento],
+      vehiculos: db.vehiculos.map((v) => v.id_vehiculo === vehiculoId ? { ...v, estado_actual: "apartado" } : v),
+      notificaciones: [
+        ...db.notificaciones,
+        {
+          id_notificacion: nextId(db.notificaciones, "id_notificacion"),
+          id_usuario: 1,
+          id_solicitud: id,
+          titulo: "Nueva solicitud de vehículo",
+          mensaje: `${user.nombre} creó una solicitud para ${destino}.`,
+          tipo_notificacion: "recordatorio",
+          estado_lectura: "no_leida",
+          fecha_envio: todayISO(),
+        },
+      ],
+    });
+    clearForm();
+  };
+
+  const decideRequest = (solicitud: SolicitudVehiculo, decision: "aprobada" | "rechazada") => {
+    if (decision === "aprobada") {
+      const approvalConflicts = findSolicitudConflicts(db, solicitud, solicitud.id_solicitud).filter((conflict) => conflict.estado_solicitud === "aprobada");
+      if (approvalConflicts.length > 0) {
+        setFormError("No se puede aprobar: ya existe un viaje aprobado que empalma con ese solicitante o vehículo.");
+        return;
+      }
+    }
+    const chofer = roleUsers(db, "Chofer")[0];
+    const salidaId = nextId(db.salidas, "id_salida");
+    const updatedSolicitud: SolicitudVehiculo = { ...solicitud, estado_solicitud: decision };
+    const updatedEvent = syncSolicitudEvent(db, updatedSolicitud);
+    const next: SistemaVehicularDB = {
+      ...db,
+      solicitudes_vehiculo: db.solicitudes_vehiculo.map((s) => s.id_solicitud === solicitud.id_solicitud ? updatedSolicitud : s),
+      aprobaciones: [
+        ...db.aprobaciones,
+        {
+          id_aprobacion: nextId(db.aprobaciones, "id_aprobacion"),
+          id_solicitud: solicitud.id_solicitud,
+          id_administrador: user.id_usuario,
+          decision,
+          fecha_decision: todayISO(),
+          comentario: decision === "aprobada" ? "Aprobada desde prototipo." : "Rechazada desde prototipo.",
+        },
+      ],
+      calendario_agenda: db.calendario_agenda.map((event) => event.id_solicitud === solicitud.id_solicitud ? updatedEvent : event),
+      vehiculos: db.vehiculos.map((v) => v.id_vehiculo === solicitud.id_vehiculo ? { ...v, estado_actual: decision === "aprobada" ? "apartado" : "disponible" } : v),
+      notificaciones: [
+        ...db.notificaciones,
+        {
+          id_notificacion: nextId(db.notificaciones, "id_notificacion"),
+          id_usuario: solicitud.id_solicitante,
+          id_solicitud: solicitud.id_solicitud,
+          titulo: decision === "aprobada" ? "Solicitud aprobada" : "Solicitud rechazada",
+          mensaje: `Tu solicitud ${solicitud.id_solicitud} fue ${decision}.`,
+          tipo_notificacion: decision === "aprobada" ? "aprobacion" : "rechazo",
+          estado_lectura: "no_leida",
+          fecha_envio: todayISO(),
+        },
+      ],
+    };
+    if (decision === "aprobada" && chofer && !db.salidas.some((s) => s.id_solicitud === solicitud.id_solicitud)) {
+      next.salidas = [
+        ...db.salidas,
+        {
+          id_salida: salidaId,
+          id_solicitud: solicitud.id_solicitud,
+          id_chofer: chofer.id_usuario,
+          fecha_hora_salida_real: "",
+          fecha_hora_regreso_real: "",
+          kilometraje_inicial: byId(db.vehiculos, "id_vehiculo", solicitud.id_vehiculo)?.kilometraje_actual ?? 0,
+          kilometraje_final: 0,
+          combustible_inicial: byId(db.vehiculos, "id_vehiculo", solicitud.id_vehiculo)?.nivel_combustible_actual ?? 0,
+          combustible_final: 0,
+          estado_salida: "programada",
+          observaciones: "Generada automaticamente al aprobar la solicitud.",
+        },
+      ];
+    }
+    setDB(next);
+  };
+
+  const deleteSolicitud = (solicitud: SolicitudVehiculo) => {
+    const next: SistemaVehicularDB = {
+      ...db,
+      solicitudes_vehiculo: db.solicitudes_vehiculo.map((s) => s.id_solicitud === solicitud.id_solicitud ? { ...s, estado_solicitud: "cancelada", observaciones: "Solicitud cancelada/eliminada desde prototipo." } : s),
+      calendario_agenda: db.calendario_agenda.map((event) => event.id_solicitud === solicitud.id_solicitud ? { ...event, estado_evento: "cancelado", color_evento: "#dc2626" } : event),
+      salidas: db.salidas.map((salida) => salida.id_solicitud === solicitud.id_solicitud ? { ...salida, estado_salida: "cancelada" } : salida),
+      vehiculos: db.vehiculos.map((vehiculo) => vehiculo.id_vehiculo === solicitud.id_vehiculo ? { ...vehiculo, estado_actual: "disponible" } : vehiculo),
+      notificaciones: [
+        ...db.notificaciones,
+        {
+          id_notificacion: nextId(db.notificaciones, "id_notificacion"),
+          id_usuario: solicitud.id_solicitante,
+          id_solicitud: solicitud.id_solicitud,
+          titulo: "Solicitud cancelada",
+          mensaje: `${solicitudFolio(solicitud.id_solicitud)} fue cancelada.`,
+          tipo_notificacion: "cambio",
+          estado_lectura: "no_leida",
+          fecha_envio: todayISO(),
+        },
+      ],
+    };
+    setDB(next);
+    if (detailId === solicitud.id_solicitud) setDetailId(null);
+  };
+
+  return (
+    <div>
+      <PageHeader title="Solicitudes de vehículo" sub="Crea, modifica, visualiza y cancela viajes solicitados." />
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[420px_1fr]">
+        {role !== "Chofer" ? (
+          <Card>
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <h2 className="text-base font-bold">{editingId ? `Editando ${solicitudFolio(editingId)}` : "Nueva solicitud"}</h2>
+              {editingId ? <Button variant="ghost" onClick={clearForm}>Cancelar edición</Button> : null}
+            </div>
+            <form className="space-y-3" onSubmit={createRequest}>
+              <Field label="Vehículo">
+                <SelectInput value={vehiculoId} onChange={(event) => setVehiculoId(Number(event.target.value))}>
+                  {db.vehiculos.map((v) => <option key={v.id_vehiculo} value={v.id_vehiculo}>{vehicleName(db, v.id_vehiculo)} - {estadoVehiculoText[v.estado_actual]}</option>)}
+                </SelectInput>
+              </Field>
+              <Field label="Destino"><TextInput required value={destino} onChange={(event) => setDestino(event.target.value)} /></Field>
+              <Field label="Ubicación para mapa"><TextInput required value={ubicacion} onChange={(event) => setUbicacion(event.target.value)} placeholder="Ej. Guadalajara, Jalisco, Mexico" /></Field>
+              <Field label="Motivo"><TextArea required value={motivo} onChange={(event) => setMotivo(event.target.value)} /></Field>
+              <Field label="Salida"><TextInput type="datetime-local" value={fechaSalida} onChange={(event) => setFechaSalida(event.target.value)} /></Field>
+              <Field label="Regreso estimado"><TextInput type="datetime-local" value={fechaRegreso} onChange={(event) => setFechaRegreso(event.target.value)} /></Field>
+              <Field label="Prioridad">
+                <SelectInput value={prioridad} onChange={(event) => setPrioridad(event.target.value as "normal" | "urgente" | "prioritaria")}>
+                  <option value="normal">Normal</option>
+                  <option value="urgente">Urgente</option>
+                  <option value="prioritaria">Prioritaria</option>
+                </SelectInput>
+              </Field>
+              {!isValidRange(fechaSalida, fechaRegreso) ? <p className="rounded-lg bg-red-50 p-3 text-sm font-semibold text-red-700">La llegada debe ser posterior a la salida.</p> : null}
+              {hasOverlap ? (
+                <div className="rounded-lg bg-orange-50 p-3 text-sm text-orange-800">
+                  <p className="font-bold">Empalme detectado</p>
+                  <p>No puedes registrar otro viaje el mismo día para el solicitante, ni usar un vehículo ocupado en ese horario.</p>
+                  <p className="mt-1 text-xs">Conflicto: {conflicts.map((item) => solicitudFolio(item.id_solicitud)).join(", ")}</p>
+                </div>
+              ) : null}
+              {formError ? <p className="rounded-lg bg-red-50 p-3 text-sm font-semibold text-red-700">{formError}</p> : null}
+              <Button type="submit" disabled={!isValidRange(fechaSalida, fechaRegreso) || hasOverlap}>{editingId ? "Guardar cambios" : "Guardar solicitud"}</Button>
+            </form>
+          </Card>
+        ) : null}
+
+        <Card>
+          <h2 className="mb-4 text-base font-bold">{role === "Administrador" ? "Todas las solicitudes" : "Mis viajes solicitados"}</h2>
+          <div className="space-y-3">
+            {myRequests.map((solicitud) => (
+              <div key={solicitud.id_solicitud} className="rounded-lg border border-border p-4 transition hover:border-primary/40 hover:shadow-sm">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="font-bold">{solicitudFolio(solicitud.id_solicitud)} · {solicitud.destino}</p>
+                    <p className="text-sm text-muted-foreground">{userName(db, solicitud.id_solicitante)} · {vehicleName(db, solicitud.id_vehiculo)}</p>
+                    <p className="text-sm text-muted-foreground">{formatDateTime(solicitud.fecha_hora_salida)} - {formatDateTime(solicitud.fecha_hora_regreso_estimada)}</p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Badge value={solicitud.estado_solicitud} />
+                    <Badge value={solicitud.prioridad} />
+                  </div>
+                </div>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button variant="secondary" onClick={() => setDetailId(solicitud.id_solicitud)}>Ver detalle</Button>
+                  {(role === "Administrador" || solicitud.id_solicitante === user.id_usuario) && !["rechazada", "cancelada"].includes(solicitud.estado_solicitud) ? (
+                    <Button variant="ghost" onClick={() => editSolicitud(solicitud)}>Modificar</Button>
+                  ) : null}
+                  {(role === "Administrador" || solicitud.id_solicitante === user.id_usuario) && !["cancelada", "rechazada"].includes(solicitud.estado_solicitud) ? (
+                    <Button variant="danger" onClick={() => deleteSolicitud(solicitud)}>Eliminar</Button>
+                  ) : null}
+                  {role === "Administrador" && ["pendiente", "modificada"].includes(solicitud.estado_solicitud) ? (
+                    <>
+                    <Button onClick={() => decideRequest(solicitud, "aprobada")}>
+                      <CheckCircle className="h-4 w-4" /> Aprobar
+                    </Button>
+                    <Button variant="danger" onClick={() => decideRequest(solicitud, "rechazada")}>
+                      <XCircle className="h-4 w-4" /> Rechazar
+                    </Button>
+                    </>
+                  ) : null}
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+      {selectedDetail ? (
+        <Modal title={`${solicitudFolio(selectedDetail.id_solicitud)} · ${selectedDetail.destino}`} onClose={() => setDetailId(null)}>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="rounded-xl bg-muted/40 p-4">
+              <p className="text-xs font-semibold uppercase text-muted-foreground">Solicitante</p>
+              <p className="font-bold">{userName(db, selectedDetail.id_solicitante)}</p>
+            </div>
+            <div className="rounded-xl bg-muted/40 p-4">
+              <p className="text-xs font-semibold uppercase text-muted-foreground">Vehículo</p>
+              <p className="font-bold">{vehicleName(db, selectedDetail.id_vehiculo)}</p>
+            </div>
+            <div className="rounded-xl bg-muted/40 p-4">
+              <p className="text-xs font-semibold uppercase text-muted-foreground">Salida</p>
+              <p className="font-bold">{formatDateTime(selectedDetail.fecha_hora_salida)}</p>
+            </div>
+            <div className="rounded-xl bg-muted/40 p-4">
+              <p className="text-xs font-semibold uppercase text-muted-foreground">Llegada estimada</p>
+              <p className="font-bold">{formatDateTime(selectedDetail.fecha_hora_regreso_estimada)}</p>
+            </div>
+          </div>
+          <div className="mt-4 rounded-xl border border-border p-4">
+            <div className="mb-3 flex flex-wrap gap-2">
+              <Badge value={selectedDetail.estado_solicitud} />
+              <Badge value={selectedDetail.prioridad} />
+            </div>
+            <p className="text-sm text-muted-foreground">Motivo</p>
+            <p className="font-medium">{selectedDetail.motivo_salida}</p>
+            <p className="mt-3 text-sm text-muted-foreground">Observaciones</p>
+            <p className="font-medium">{selectedDetail.observaciones || "Sin observaciones"}</p>
+          </div>
+          <div className="mt-4">
+            <MiniMap query={selectedDetail.ubicacion_destino || selectedDetail.destino} />
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={() => editSolicitud(selectedDetail)}>Modificar</Button>
+            <Button variant="danger" onClick={() => deleteSolicitud(selectedDetail)}>Eliminar</Button>
+          </div>
+        </Modal>
+      ) : null}
+    </div>
+  );
+}
+
+function Salidas({ db, setDB, user, role, onNeedBitacora }: { db: SistemaVehicularDB; setDB: (db: SistemaVehicularDB) => void; user: Usuario; role: RolNombre; onNeedBitacora: () => void }) {
+  const [detailId, setDetailId] = useState<number | null>(null);
+  const [kmFinal, setKmFinal] = useState("");
+  const [combustibleFinal, setCombustibleFinal] = useState("");
+  const [observacionesFinal, setObservacionesFinal] = useState("");
+  const visible = role === "Administrador" ? db.salidas : db.salidas.filter((s) => s.id_chofer === user.id_usuario);
+  const selectedSalida = detailId ? db.salidas.find((salida) => salida.id_salida === detailId) : null;
+  const selectedSolicitud = selectedSalida ? byId(db.solicitudes_vehiculo, "id_solicitud", selectedSalida.id_solicitud) : null;
+
+  const updateSalida = (salida: Salida, estado: "en_curso" | "finalizada") => {
+    const solicitud = byId(db.solicitudes_vehiculo, "id_solicitud", salida.id_solicitud);
+    const vehiculoId = solicitud?.id_vehiculo ?? 0;
+    const parsedKmFinal = Number(kmFinal) || salida.kilometraje_inicial + 120;
+    const parsedFuelFinal = Number(combustibleFinal) || Math.max(salida.combustible_inicial - 20, 0);
+    setDB({
+      ...db,
+      salidas: db.salidas.map((s) =>
+        s.id_salida === salida.id_salida
+          ? {
+              ...s,
+              estado_salida: estado,
+              fecha_hora_salida_real: estado === "en_curso" ? todayISO() : s.fecha_hora_salida_real,
+              fecha_hora_regreso_real: estado === "finalizada" ? todayISO() : s.fecha_hora_regreso_real,
+              kilometraje_final: estado === "finalizada" ? parsedKmFinal : s.kilometraje_final,
+              combustible_final: estado === "finalizada" ? parsedFuelFinal : s.combustible_final,
+              observaciones: estado === "finalizada" ? observacionesFinal || s.observaciones : s.observaciones,
+            }
+          : s,
+      ),
+      vehiculos: db.vehiculos.map((v) =>
+        v.id_vehiculo === vehiculoId
+          ? {
+              ...v,
+              estado_actual: estado === "en_curso" ? "en_uso" : "disponible",
+              kilometraje_actual: estado === "finalizada" ? parsedKmFinal : v.kilometraje_actual,
+              nivel_combustible_actual: estado === "finalizada" ? parsedFuelFinal : v.nivel_combustible_actual,
+            }
+          : v,
+      ),
+      notificaciones: estado === "finalizada"
+        ? [
+            ...db.notificaciones,
+            {
+              id_notificacion: nextId(db.notificaciones, "id_notificacion"),
+              id_usuario: user.id_usuario,
+              id_solicitud: solicitud?.id_solicitud ?? null,
+              titulo: "Registra la bitácora del vehículo",
+              mensaje: `Finalizaste ${salidaFolio(salida.id_salida)}. Registra gasolina final, condiciones y observaciones.`,
+              tipo_notificacion: "recordatorio",
+              estado_lectura: "no_leida",
+              fecha_envio: todayISO(),
+            },
+          ]
+        : db.notificaciones,
+    });
+    if (estado === "finalizada") {
+      setKmFinal("");
+      setCombustibleFinal("");
+      setObservacionesFinal("");
+      onNeedBitacora();
+    }
+  };
+
+  const cancelSalida = (salida: Salida) => {
+    const solicitud = byId(db.solicitudes_vehiculo, "id_solicitud", salida.id_solicitud);
+    setDB({
+      ...db,
+      salidas: db.salidas.map((item) => item.id_salida === salida.id_salida ? { ...item, estado_salida: "cancelada" } : item),
+      solicitudes_vehiculo: db.solicitudes_vehiculo.map((item) => item.id_solicitud === salida.id_solicitud ? { ...item, estado_solicitud: "cancelada" } : item),
+      calendario_agenda: db.calendario_agenda.map((event) => event.id_solicitud === salida.id_solicitud ? { ...event, estado_evento: "cancelado", color_evento: "#dc2626" } : event),
+      vehiculos: solicitud ? db.vehiculos.map((vehiculo) => vehiculo.id_vehiculo === solicitud.id_vehiculo ? { ...vehiculo, estado_actual: "disponible" } : vehiculo) : db.vehiculos,
+    });
+    setDetailId(null);
+  };
+
+  return (
+    <div>
+      <PageHeader title="Viajes / Salidas" sub="Control de salida real, regreso, kilometraje y combustible." />
+      <div className="space-y-3">
+        {visible.map((salida) => {
+          const solicitud = byId(db.solicitudes_vehiculo, "id_solicitud", salida.id_solicitud);
+          return (
+            <Card key={salida.id_salida}>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="font-bold">SAL-{String(salida.id_salida).padStart(3, "0")} · {solicitud?.destino ?? "Sin destino"}</h2>
+                  <p className="text-sm text-muted-foreground">{solicitud ? vehicleName(db, solicitud.id_vehiculo) : "Sin vehículo"} · Chofer: {userName(db, salida.id_chofer)}</p>
+                  <p className="text-sm text-muted-foreground">Salida real: {formatDateTime(salida.fecha_hora_salida_real)} · Regreso real: {formatDateTime(salida.fecha_hora_regreso_real)}</p>
+                </div>
+                <Badge value={salida.estado_salida} />
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button variant="secondary" onClick={() => setDetailId(salida.id_salida)}>Ver detalle</Button>
+                <Button disabled={salida.estado_salida !== "programada"} onClick={() => updateSalida(salida, "en_curso")}>Iniciar salida</Button>
+                <Button variant="secondary" disabled={salida.estado_salida !== "en_curso"} onClick={() => setDetailId(salida.id_salida)}>Finalizar salida</Button>
+                {role === "Administrador" && salida.estado_salida !== "cancelada" ? <Button variant="danger" onClick={() => cancelSalida(salida)}>Cancelar</Button> : null}
+              </div>
+            </Card>
+          );
+        })}
+      </div>
+      {selectedSalida ? (
+        <Modal title={`${salidaFolio(selectedSalida.id_salida)} · ${selectedSolicitud?.destino ?? "Sin destino"}`} onClose={() => setDetailId(null)}>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="rounded-xl bg-muted/40 p-4">
+              <p className="text-xs font-semibold uppercase text-muted-foreground">Chofer</p>
+              <p className="font-bold">{userName(db, selectedSalida.id_chofer)}</p>
+            </div>
+            <div className="rounded-xl bg-muted/40 p-4">
+              <p className="text-xs font-semibold uppercase text-muted-foreground">Vehículo</p>
+              <p className="font-bold">{selectedSolicitud ? vehicleName(db, selectedSolicitud.id_vehiculo) : "Sin vehículo"}</p>
+            </div>
+            <div className="rounded-xl bg-muted/40 p-4">
+              <p className="text-xs font-semibold uppercase text-muted-foreground">KM inicial / final</p>
+              <p className="font-bold">{selectedSalida.kilometraje_inicial} / {selectedSalida.kilometraje_final || "Pendiente"}</p>
+            </div>
+            <div className="rounded-xl bg-muted/40 p-4">
+              <p className="text-xs font-semibold uppercase text-muted-foreground">Combustible inicial / final</p>
+              <p className="font-bold">{selectedSalida.combustible_inicial}% / {selectedSalida.combustible_final || "Pendiente"}%</p>
+            </div>
+          </div>
+          <div className="mt-4 rounded-xl border border-border p-4">
+            <Badge value={selectedSalida.estado_salida} />
+            <p className="mt-3 text-sm text-muted-foreground">Observaciones</p>
+            <p className="font-medium">{selectedSalida.observaciones || "Sin observaciones"}</p>
+          </div>
+          {selectedSolicitud ? <div className="mt-4"><MiniMap query={selectedSolicitud.ubicacion_destino || selectedSolicitud.destino} /></div> : null}
+          {selectedSalida.estado_salida === "en_curso" ? (
+            <div className="mt-4 rounded-xl border border-border p-4">
+              <h3 className="mb-3 font-bold">Finalizar salida</h3>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Field label="Kilometraje final"><TextInput type="number" value={kmFinal} onChange={(event) => setKmFinal(event.target.value)} /></Field>
+                <Field label="Gasolina final (%)"><TextInput type="number" min={0} max={100} value={combustibleFinal} onChange={(event) => setCombustibleFinal(event.target.value)} /></Field>
+              </div>
+              <Field label="Observaciones de entrega"><TextArea value={observacionesFinal} onChange={(event) => setObservacionesFinal(event.target.value)} placeholder="Condiciones del vehículo, limpieza, detalles detectados..." /></Field>
+              <div className="mt-3">
+                <Button onClick={() => updateSalida(selectedSalida, "finalizada")}>Guardar entrega y pasar a bitácora</Button>
+              </div>
+            </div>
+          ) : null}
+        </Modal>
+      ) : null}
+    </div>
+  );
+}
+
+function Combustible({ db, setDB, user, role }: { db: SistemaVehicularDB; setDB: (db: SistemaVehicularDB) => void; user: Usuario; role: RolNombre }) {
+  const userTrips = role === "Administrador" ? db.salidas : db.salidas.filter((s) => s.id_chofer === user.id_usuario);
+  const [salidaId, setSalidaId] = useState(userTrips[0]?.id_salida ?? 0);
+  const [distancia, setDistancia] = useState(120);
+  const [litros, setLitros] = useState(35);
+  const [urgente, setUrgente] = useState(false);
+  const [justificacion, setJustificacion] = useState("");
+  const presupuesto = db.presupuesto_combustible[0];
+
+  const createFuelRequest = (event: FormEvent) => {
+    event.preventDefault();
+    const salida = byId(db.salidas, "id_salida", salidaId);
+    if (!salida) return;
+    const solicitud: SolicitudCombustible = {
+      id_solicitud_combustible: nextId(db.solicitudes_combustible, "id_solicitud_combustible"),
+      id_solicitud: salida.id_solicitud,
+      id_chofer: user.id_usuario,
+      distancia_estimada_km: distancia,
+      litros_solicitados: litros,
+      monto_estimado: litros * 24,
+      tipo_solicitud: urgente ? "urgente" : "normal",
+      justificacion_urgente: urgente ? justificacion || "Solicitud urgente por comisión no programada." : "",
+      estado_solicitud: "pendiente",
+      fecha_solicitud: todayISO(),
+    };
+    setDB({
+      ...db,
+      solicitudes_combustible: [...db.solicitudes_combustible, solicitud],
+      notificaciones: [
+        ...db.notificaciones,
+        {
+          id_notificacion: nextId(db.notificaciones, "id_notificacion"),
+          id_usuario: 1,
+          id_solicitud: salida.id_solicitud,
+          titulo: urgente ? "Solicitud urgente de combustible" : "Solicitud de combustible",
+          mensaje: `${userName(db, user.id_usuario)} solicitó ${litros} litros para una salida.`,
+          tipo_notificacion: urgente ? "alerta" : "recordatorio",
+          estado_lectura: "no_leida",
+          fecha_envio: todayISO(),
+        },
+      ],
+    });
+    setJustificacion("");
+  };
+
+  const approveFuel = (solicitud: SolicitudCombustible) => {
+    const salida = byId(db.salidas, "id_salida", db.salidas.find((s) => s.id_solicitud === solicitud.id_solicitud)?.id_salida ?? 0);
+    const vehicleId = byId(db.solicitudes_vehiculo, "id_solicitud", solicitud.id_solicitud)?.id_vehiculo ?? 0;
+    setDB({
+      ...db,
+      solicitudes_combustible: db.solicitudes_combustible.map((s) => s.id_solicitud_combustible === solicitud.id_solicitud_combustible ? { ...s, estado_solicitud: "aprobada" } : s),
+      cargas_combustible: [
+        ...db.cargas_combustible,
+        {
+          id_carga: nextId(db.cargas_combustible, "id_carga"),
+          id_solicitud_combustible: solicitud.id_solicitud_combustible,
+          id_vehiculo: vehicleId,
+          id_presupuesto: presupuesto?.id_presupuesto ?? 1,
+          litros_cargados: solicitud.litros_solicitados,
+          costo_total: solicitud.monto_estimado,
+          kilometraje_al_cargar: salida?.kilometraje_inicial ?? 0,
+          fecha_carga: todayISO(),
+          observaciones: "Carga generada al aprobar combustible.",
+        },
+      ],
+      presupuesto_combustible: db.presupuesto_combustible.map((p) =>
+        p.id_presupuesto === presupuesto?.id_presupuesto
+          ? { ...p, monto_usado: p.monto_usado + solicitud.monto_estimado, monto_disponible: p.monto_disponible - solicitud.monto_estimado }
+          : p,
+      ),
+    });
+  };
+
+  return (
+    <div>
+      <PageHeader title="Combustible" sub="Solicitudes, presupuesto y cargas registradas." />
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[420px_1fr]">
+        <Card>
+          <h2 className="mb-4 text-base font-bold">Solicitar combustible</h2>
+          <form className="space-y-3" onSubmit={createFuelRequest}>
+            <Field label="Salida relacionada">
+              <SelectInput value={salidaId} onChange={(event) => setSalidaId(Number(event.target.value))}>
+                {userTrips.map((s) => <option key={s.id_salida} value={s.id_salida}>SAL-{s.id_salida} · {byId(db.solicitudes_vehiculo, "id_solicitud", s.id_solicitud)?.destino}</option>)}
+              </SelectInput>
+            </Field>
+            <Field label="Distancia estimada km"><TextInput type="number" value={distancia} onChange={(event) => setDistancia(Number(event.target.value))} /></Field>
+            <Field label="Litros solicitados"><TextInput type="number" value={litros} onChange={(event) => setLitros(Number(event.target.value))} /></Field>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={urgente} onChange={(event) => setUrgente(event.target.checked)} /> Urgente</label>
+            {urgente ? <Field label="Justificación urgente"><TextArea value={justificacion} onChange={(event) => setJustificacion(event.target.value)} placeholder="Comisión imprevista, salida prioritaria, evento de última hora..." /></Field> : null}
+            <Button type="submit">Guardar solicitud</Button>
+          </form>
+        </Card>
+        <Card>
+          <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Metric title="Asignado" value={`$${presupuesto?.monto_asignado.toLocaleString() ?? 0}`} icon={Fuel} />
+            <Metric title="Usado" value={`$${presupuesto?.monto_usado.toLocaleString() ?? 0}`} icon={Fuel} />
+            <Metric title="Disponible" value={`$${presupuesto?.monto_disponible.toLocaleString() ?? 0}`} icon={Fuel} />
+          </div>
+          <h2 className="mb-3 text-base font-bold">Solicitudes de combustible</h2>
+          <div className="space-y-3">
+            {db.solicitudes_combustible.map((solicitud) => (
+              <div key={solicitud.id_solicitud_combustible} className="rounded-lg border border-border p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-bold">COMB-{solicitud.id_solicitud_combustible} · {solicitud.litros_solicitados} L · ${solicitud.monto_estimado}</p>
+                  <Badge value={solicitud.estado_solicitud} />
+                </div>
+                <p className="text-sm text-muted-foreground">Chofer: {userName(db, solicitud.id_chofer)} · Tipo: {solicitud.tipo_solicitud}</p>
+                {role === "Administrador" && solicitud.estado_solicitud === "pendiente" ? <Button onClick={() => approveFuel(solicitud)}>Aprobar y registrar carga</Button> : null}
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function Bitacora({ db, setDB, user }: { db: SistemaVehicularDB; setDB: (db: SistemaVehicularDB) => void; user: Usuario }) {
+  const trips = db.salidas.filter((s) => s.id_chofer === user.id_usuario || roleFor(db, user) === "Administrador");
+  const [salidaId, setSalidaId] = useState(trips[0]?.id_salida ?? 0);
+  const [tipo, setTipo] = useState<"recepcion" | "entrega">("entrega");
+  const [observaciones, setObservaciones] = useState("");
+
+  const save = (event: FormEvent) => {
+    event.preventDefault();
+    const salida = byId(db.salidas, "id_salida", salidaId);
+    const solicitud = salida ? byId(db.solicitudes_vehiculo, "id_solicitud", salida.id_solicitud) : null;
+    const bitacora: BitacoraVehiculo = {
+      id_bitacora: nextId(db.bitacora_vehiculo, "id_bitacora"),
+      id_salida: salidaId,
+      id_vehiculo: solicitud?.id_vehiculo ?? 0,
+      id_usuario_registra: user.id_usuario,
+      tipo_registro: tipo,
+      fecha_registro: todayISO(),
+      kilometraje: salida?.kilometraje_inicial ?? 0,
+      nivel_combustible: salida?.combustible_inicial ?? 0,
+      estado_limpieza: "limpio",
+      condiciones_fisicas: "Sin daños visibles registrados en prototipo.",
+      observaciones,
+    };
+    setDB({ ...db, bitacora_vehiculo: [...db.bitacora_vehiculo, bitacora] });
+    setObservaciones("");
+  };
+
+  return (
+    <div>
+      <PageHeader title="Bitácora" sub="Entrega y recepción del vehículo." />
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[420px_1fr]">
+        <Card>
+          <form className="space-y-3" onSubmit={save}>
+            <Field label="Salida"><SelectInput value={salidaId} onChange={(event) => setSalidaId(Number(event.target.value))}>{trips.map((s) => <option key={s.id_salida} value={s.id_salida}>SAL-{s.id_salida}</option>)}</SelectInput></Field>
+            <Field label="Tipo"><SelectInput value={tipo} onChange={(event) => setTipo(event.target.value as "recepcion" | "entrega")}><option value="entrega">Entrega</option><option value="recepcion">Recepción</option></SelectInput></Field>
+            <Field label="Observaciones"><TextArea value={observaciones} onChange={(event) => setObservaciones(event.target.value)} /></Field>
+            <Button type="submit">Guardar bitácora</Button>
+          </form>
+        </Card>
+        <Card>
+          <h2 className="mb-3 text-base font-bold">Registros</h2>
+          <div className="space-y-3">
+            {db.bitacora_vehiculo.map((b) => <div key={b.id_bitacora} className="rounded-lg border border-border p-3 text-sm"><p className="font-bold">{b.tipo_registro} · {vehicleName(db, b.id_vehiculo)}</p><p className="text-muted-foreground">{formatDateTime(b.fecha_registro)} · {b.observaciones}</p></div>)}
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function Fallas({ db, setDB, user, role }: { db: SistemaVehicularDB; setDB: (db: SistemaVehicularDB) => void; user: Usuario; role: RolNombre }) {
+  const [vehiculoId, setVehiculoId] = useState(db.vehiculos[0]?.id_vehiculo ?? 1);
+  const [titulo, setTitulo] = useState("");
+  const [descripcion, setDescripcion] = useState("");
+  const [urgencia, setUrgencia] = useState<"bajo" | "medio" | "alto" | "critico">("medio");
+
+  const save = (event: FormEvent) => {
+    event.preventDefault();
+    const falla: ReporteFalla = {
+      id_reporte_falla: nextId(db.reportes_fallas, "id_reporte_falla"),
+      id_vehiculo: vehiculoId,
+      id_usuario_reporta: user.id_usuario,
+      id_salida: 0,
+      titulo,
+      descripcion,
+      nivel_urgencia: urgencia,
+      estado_reporte: "pendiente",
+      fecha_reporte: todayISO(),
+    };
+    setDB({ ...db, reportes_fallas: [...db.reportes_fallas, falla] });
+    setTitulo("");
+    setDescripcion("");
+  };
+
+  const changeStatus = (falla: ReporteFalla, estado: ReporteFalla["estado_reporte"]) => {
+    setDB({ ...db, reportes_fallas: db.reportes_fallas.map((f) => f.id_reporte_falla === falla.id_reporte_falla ? { ...f, estado_reporte: estado } : f) });
+  };
+
+  return (
+    <div>
+      <PageHeader title="Fallas" sub="Reporte y seguimiento de fallas." />
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[420px_1fr]">
+        <Card>
+          <h2 className="mb-4 text-base font-bold">Reportar falla</h2>
+          <form className="space-y-3" onSubmit={save}>
+            <Field label="Vehículo"><SelectInput value={vehiculoId} onChange={(event) => setVehiculoId(Number(event.target.value))}>{db.vehiculos.map((v) => <option key={v.id_vehiculo} value={v.id_vehiculo}>{vehicleName(db, v.id_vehiculo)}</option>)}</SelectInput></Field>
+            <Field label="Título"><TextInput required value={titulo} onChange={(event) => setTitulo(event.target.value)} /></Field>
+            <Field label="Descripción"><TextArea required value={descripcion} onChange={(event) => setDescripcion(event.target.value)} /></Field>
+            <Field label="Urgencia"><SelectInput value={urgencia} onChange={(event) => setUrgencia(event.target.value as "bajo" | "medio" | "alto" | "critico")}><option value="bajo">Bajo</option><option value="medio">Medio</option><option value="alto">Alto</option><option value="critico">Crítico</option></SelectInput></Field>
+            <Button type="submit">Guardar reporte</Button>
+          </form>
+        </Card>
+        <Card>
+          <h2 className="mb-4 text-base font-bold">Reportes registrados</h2>
+          <div className="space-y-3">
+            {db.reportes_fallas.map((falla) => (
+              <div key={falla.id_reporte_falla} className="rounded-lg border border-border p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-bold">{falla.titulo}</p>
+                  <Badge value={falla.estado_reporte} />
+                </div>
+                <p className="text-sm text-muted-foreground">{vehicleName(db, falla.id_vehiculo)} · Urgencia: {falla.nivel_urgencia}</p>
+                <p className="text-sm">{falla.descripcion}</p>
+                {role === "Administrador" ? <div className="mt-3 flex flex-wrap gap-2"><Button variant="secondary" onClick={() => changeStatus(falla, "en_proceso")}>En proceso</Button><Button onClick={() => changeStatus(falla, "atendido")}>Atendido</Button><Button variant="ghost" onClick={() => changeStatus(falla, "cerrado")}>Cerrar</Button></div> : null}
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function MantenimientoView({ db }: { db: SistemaVehicularDB }) {
+  return (
+    <div>
+      <PageHeader title="Mantenimiento" sub="Servicios preventivos y correctivos registrados." />
+      <div className="space-y-3">
+        {db.mantenimientos.map((m) => (
+          <Card key={m.id_mantenimiento}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="font-bold">{m.descripcion}</p>
+                <p className="text-sm text-muted-foreground">{vehicleName(db, m.id_vehiculo)} · Próximo km: {m.proximo_kilometraje_servicio.toLocaleString()}</p>
+              </div>
+              <Badge value={m.estado} />
+            </div>
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Reportes({ db, setDB, user }: { db: SistemaVehicularDB; setDB: (db: SistemaVehicularDB) => void; user: Usuario }) {
+  const generate = () => {
+    setDB({
+      ...db,
+      reportes_administrativos: [
+        ...db.reportes_administrativos,
+        {
+          id_reporte: nextId(db.reportes_administrativos, "id_reporte"),
+          id_administrador: user.id_usuario,
+          tipo_reporte: "uso_vehiculos",
+          fecha_inicio: "2026-05-01",
+          fecha_fin: "2026-05-31",
+          fecha_generacion: todayISO(),
+          descripcion: "Reporte de uso generado desde el prototipo.",
+        },
+      ],
+    });
+  };
+
+  return (
+    <div>
+      <PageHeader title="Reportes" sub="Reportes administrativos exportables en JSON." actions={<Button onClick={generate}>Generar reporte</Button>} />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <Metric title="Solicitudes" value={db.solicitudes_vehiculo.length} icon={ClipboardList} />
+        <Metric title="Cargas" value={db.cargas_combustible.length} icon={Fuel} />
+        <Metric title="Fallas" value={db.reportes_fallas.length} icon={AlertTriangle} />
+      </div>
+      <Card className="mt-5">
+        <h2 className="mb-3 text-base font-bold">Historial de reportes</h2>
+        {db.reportes_administrativos.map((r) => <p key={r.id_reporte} className="border-b border-border py-2 text-sm last:border-0">{r.descripcion} · {formatDateTime(r.fecha_generacion)}</p>)}
+      </Card>
+    </div>
+  );
+}
+
+function Usuarios({ db, setDB }: { db: SistemaVehicularDB; setDB: (db: SistemaVehicularDB) => void }) {
+  const toggle = (usuario: Usuario) => {
+    setDB({ ...db, usuarios: db.usuarios.map((u) => u.id_usuario === usuario.id_usuario ? { ...u, estado: u.estado === "activo" ? "inactivo" : "activo" } : u) });
+  };
+
+  return (
+    <div>
+      <PageHeader title="Usuarios y roles" sub="Administración simple de usuarios del prototipo." />
+      <div className="space-y-3">
+        {db.usuarios.map((usuario) => (
+          <Card key={usuario.id_usuario}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="font-bold">{usuario.nombre} {usuario.apellido}</p>
+                <p className="text-sm text-muted-foreground">{usuario.correo} · {roleFor(db, usuario)} · {usuario.departamento}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <Badge value={usuario.estado} />
+                <Button variant="secondary" onClick={() => toggle(usuario)}>{usuario.estado === "activo" ? "Desactivar" : "Activar"}</Button>
+              </div>
+            </div>
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Configuracion({ db, setDB, role }: { db: SistemaVehicularDB; setDB: (db: SistemaVehicularDB) => void; role: RolNombre }) {
+  const reset = () => {
+    const fresh = resetDB();
+    setDB(fresh);
+  };
+
+  return (
+    <div>
+      <PageHeader title="Configuración" sub="Datos locales del prototipo." />
+      <Card>
+        {role === "Administrador" ? (
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => downloadDB(db)}>
+              <Download className="h-4 w-4" /> Descargar JSON actual
+            </Button>
+            <Button variant="secondary" onClick={reset}>
+              <RefreshCw className="h-4 w-4" /> Restaurar datos iniciales
+            </Button>
+          </div>
+        ) : (
+          <div className="rounded-lg bg-muted/60 p-3 text-sm text-muted-foreground">
+            Solo el administrador puede exportar o restaurar los datos del prototipo.
+          </div>
+        )}
+        <p className="mt-4 text-sm text-muted-foreground">
+          Los cambios se guardan en localStorage del navegador. El archivo JSON de `src/data` funciona como semilla inicial del prototipo.
+        </p>
+      </Card>
+    </div>
+  );
+}
+
+export default function App() {
+  const [db, setDB] = useState<SistemaVehicularDB>(() => getInitialDB());
+  const [screen, setScreen] = useState<Pantalla>("public-calendar");
+  const [selectedDate, setSelectedDate] = useState("2026-05-22");
+  const [currentUser, setCurrentUser] = useState<Usuario | null>(null);
+
+  if (screen === "public-calendar") {
+    return <PublicCalendar db={db} selectedDate={selectedDate} onPick={setSelectedDate} onLogin={() => setScreen("login")} />;
+  }
+
+  if (screen === "login") {
+    return (
+      <LoginView
+        db={db}
+        selectedDate={selectedDate}
+        onBack={() => setScreen("public-calendar")}
+        onLogin={(user) => {
+          setCurrentUser(user);
+          setScreen("app");
+        }}
+      />
+    );
+  }
+
+  if (!currentUser) {
+    setScreen("login");
+    return null;
+  }
+
+  return (
+    <AppShell
+      db={db}
+      setDB={setDB}
+      user={currentUser}
+      selectedDate={selectedDate}
+      setSelectedDate={setSelectedDate}
+      onLogout={() => {
+        setCurrentUser(null);
+        setScreen("public-calendar");
+      }}
+    />
   );
 }

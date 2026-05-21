@@ -1,0 +1,20 @@
+<svg width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Tecnologico Superior de Jalisco">
+  <rect width="512" height="512" fill="#382d85"/>
+  <g transform="translate(72 154)">
+    <path d="M75 93c13-32 40-44 68-43 18 0 33 7 47 20 14-17 30-27 52-28 18-1 35 4 50 13-8 7-15 15-21 25 22 5 42 20 51 42-30 4-52 20-62 46-25-5-47 0-68 15-25 18-53 25-84 18-38-9-58-39-55-73-20-7-36-20-45-39 25-5 47-3 67 4Z" fill="none" stroke="#fff" stroke-width="16" stroke-linejoin="round"/>
+    <path d="M150 42c-12-22-10-42 7-60 20 12 30 31 28 57" fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round"/>
+    <path d="M227 70c16-20 36-27 61-20-2 25-16 41-40 49" fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round"/>
+    <rect x="47" y="94" width="13" height="13" fill="#39d5c6"/>
+    <rect x="86" y="35" width="13" height="13" fill="#e45c78"/>
+    <rect x="123" y="6" width="13" height="13" fill="#5ec8ff"/>
+    <rect x="184" y="48" width="13" height="13" fill="#fff"/>
+    <rect x="252" y="42" width="13" height="13" fill="#39d5c6"/>
+    <rect x="280" y="82" width="13" height="13" fill="#e45c78"/>
+    <rect x="254" y="155" width="13" height="13" fill="#39d5c6"/>
+    <rect x="119" y="205" width="13" height="13" fill="#5ec8ff"/>
+    <rect x="29" y="134" width="13" height="13" fill="#e45c78"/>
+  </g>
+  <text x="252" y="223" fill="#fff" font-family="Arial, Helvetica, sans-serif" font-size="34" font-weight="700">Tecnológico</text>
+  <text x="252" y="266" fill="#fff" font-family="Arial, Helvetica, sans-serif" font-size="34" font-weight="700">Superior</text>
+  <text x="252" y="309" fill="#fff" font-family="Arial, Helvetica, sans-serif" font-size="34" font-weight="700">de Jalisco</text>
+</svg>
